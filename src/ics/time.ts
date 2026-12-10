@@ -74,11 +74,13 @@ export function parseDuration(text: string): { days: number; seconds: number } {
   };
 }
 
-// A date, or a floating time met with a zoned or UTC one, cannot be lined up to the second
-// and is compared by its day instead.
+// A date, an all-day series, or a floating time met with a zoned or UTC one cannot be lined up
+// to the second and is compared by its day instead.
 export function isLoose(stamp: Stamp, frame: Frame): boolean {
   return (
-    stamp.frame.kind === "date" || (stamp.frame.kind === "floating") !== (frame.kind === "floating")
+    stamp.frame.kind === "date" ||
+    frame.kind === "date" ||
+    (stamp.frame.kind === "floating") !== (frame.kind === "floating")
   );
 }
 
