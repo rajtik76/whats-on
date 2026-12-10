@@ -59,15 +59,27 @@ export function parseStamps(property: Property): Stamp[] {
 
 const DURATION = /^([+-])?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?=\d)(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/;
 
-export function parseDuration(text: string): number {
+// Days and weeks are nominal, kept apart from the exact hours, minutes and seconds.
+export function parseDuration(text: string): { days: number; seconds: number } {
   const match = DURATION.exec(text.trim());
   if (match === null || text.trim().replace(/^[+-]/, "") === "P") {
     throw new TypeError(`whats-on: ICS DURATION "${text}" is not a duration`);
   }
   const [weeks, days, hours, minutes, seconds] = match.slice(2).map((part) => Number(part ?? 0));
-  const total = (((weeks! * 7 + days!) * 24 + hours!) * 60 + minutes!) * 60 + seconds!;
+  const sign = match[1] === "-" ? -1 : 1;
 
-  return match[1] === "-" ? -total : total;
+  return {
+    days: sign * (weeks! * 7 + days!),
+    seconds: sign * (hours! * 3600 + minutes! * 60 + seconds!),
+  };
+}
+
+// A date, or a floating time met with a zoned or UTC one, cannot be lined up to the second
+// and is compared by its day instead.
+export function isLoose(stamp: Stamp, frame: Frame): boolean {
+  return (
+    stamp.frame.kind === "date" || (stamp.frame.kind === "floating") !== (frame.kind === "floating")
+  );
 }
 
 export function momentOf(stamp: Stamp): number {

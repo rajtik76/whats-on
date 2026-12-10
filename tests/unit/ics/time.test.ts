@@ -60,11 +60,11 @@ it("reads lists of dates and refuses periods", () => {
 });
 
 it("reads durations and refuses what is not one", () => {
-  expect(parseDuration("P1W")).toBe(604_800);
-  expect(parseDuration("P1DT2H3M4S")).toBe(93_784);
-  expect(parseDuration("+PT90M")).toBe(5400);
-  expect(parseDuration("-PT15M")).toBe(-900);
-  expect(parseDuration("PT0S")).toBe(0);
+  expect(parseDuration("P1W")).toStrictEqual({ days: 7, seconds: 0 });
+  expect(parseDuration("P1DT2H3M4S")).toStrictEqual({ days: 1, seconds: 7384 });
+  expect(parseDuration("+PT90M")).toStrictEqual({ days: 0, seconds: 5400 });
+  expect(parseDuration("-P1DT15M")).toStrictEqual({ days: -1, seconds: -900 });
+  expect(parseDuration("PT0S")).toStrictEqual({ days: 0, seconds: 0 });
   for (const value of ["P", "PT", "P1DT", "1D", "P1H", "PT1D"]) {
     expect(() => parseDuration(value), value).toThrow(`ICS DURATION "${value}" is not a duration`);
   }

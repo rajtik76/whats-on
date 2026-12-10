@@ -6,6 +6,7 @@ import { type Recurrence, parseRule, recurrences } from "./rrule.ts";
 import {
   type Stamp,
   dateIn,
+  isLoose,
   dayOfMoment,
   momentOf,
   parseDuration,
@@ -33,9 +34,11 @@ export interface IcsEvent {
   start: Stamp;
   days: number | null;
   ms: number;
+  nominalDays: number;
   rule: Recurrence | null;
   extra: number[];
-  excluded: Set<number>;
+  excludedDays: Set<number>;
+  excludedTimes: Set<number>;
   replaces: Stamp | null;
   cancelled: boolean;
 }
@@ -44,6 +47,7 @@ function length(component: Component, start: Stamp, fail: (message: string) => n
   const allDay = start.frame.kind === "date";
   const dtend = propertyOf(component, "DTEND");
   const duration = propertyOf(component, "DURATION");
+  let days = 0;
   let seconds = allDay ? SECONDS_PER_DAY : 0;
   if (dtend !== undefined) {
     const end = parseStamp(dtend);
@@ -56,15 +60,16 @@ function length(component: Component, start: Stamp, fail: (message: string) => n
         ? (momentOf(end) - momentOf(start)) / 1000
         : wallSecondsIn(end, start.frame) - wallSecondsIn(start, start.frame);
   } else if (duration !== undefined) {
-    seconds = parseDuration(duration.value);
+    ({ days, seconds } = parseDuration(duration.value));
   }
-  if (seconds < 0) {
+  const total = days * SECONDS_PER_DAY + seconds;
+  if (total < 0) {
     fail("ends before it starts");
   }
 
   return allDay
-    ? { days: Math.max(Math.ceil(seconds / SECONDS_PER_DAY), 1), ms: 0 }
-    : { days: null, ms: seconds * 1000 };
+    ? { days: Math.max(Math.ceil(total / SECONDS_PER_DAY), 1), ms: 0, nominalDays: 0 }
+    : { days: null, ms: seconds * 1000, nominalDays: days };
 }
 
 function dataOf(component: Component, uid: string, allDay: boolean): IcsData {
@@ -93,11 +98,9 @@ function dataOf(component: Component, uid: string, allDay: boolean): IcsData {
 function untilIn(start: Stamp, rule: Component["properties"][number]) {
   return (text: string) => {
     const until = parseStamp(rule, text);
-    const loose =
-      until.frame.kind === "date" ||
-      (start.frame.kind === "floating" && until.frame.kind !== "floating");
-
-    return loose ? (until.date + 1) * SECONDS_PER_DAY - 1 : wallSecondsIn(until, start.frame);
+    return isLoose(until, start.frame)
+      ? (until.date + 1) * SECONDS_PER_DAY - 1
+      : wallSecondsIn(until, start.frame);
   };
 }
 
@@ -121,7 +124,7 @@ export function eventOf(component: Component, index: number): IcsEvent {
       : wallSecondsIn(stamp, start.frame);
   const summary = propertyOf(component, "SUMMARY");
 
-  return {
+  const event: IcsEvent = {
     uid,
     title: summary === undefined ? "" : unescapeText(summary.value),
     data: dataOf(component, uid, start.frame.kind === "date"),
@@ -129,10 +132,24 @@ export function eventOf(component: Component, index: number): IcsEvent {
     ...length(component, start, fail),
     rule: rrule === undefined ? null : parseRule(rrule.value, untilIn(start, rrule), fail),
     extra: stampsOf("RDATE").map(rdateWall),
-    excluded: new Set(stampsOf("EXDATE").map((stamp) => dateIn(stamp, start.frame))),
+    excludedDays: new Set(),
+    excludedTimes: new Set(),
     replaces: recurrenceId === undefined ? null : parseStamp(recurrenceId),
     cancelled: propertyOf(component, "STATUS")?.value.toUpperCase() === "CANCELLED",
   };
+  stampsOf("EXDATE").forEach((stamp) => exclude(event, stamp));
+
+  return event;
+}
+
+// A start named by EXDATE or RECURRENCE-ID leaves out that one occurrence, or the whole day
+// when the two cannot be lined up to the second.
+export function exclude(event: IcsEvent, stamp: Stamp): void {
+  if (isLoose(stamp, event.start.frame)) {
+    event.excludedDays.add(dateIn(stamp, event.start.frame));
+  } else {
+    event.excludedTimes.add(wallSecondsIn(stamp, event.start.frame));
+  }
 }
 
 // Occurrence starts between the days `from` and `to`, as seconds on the event's own wall clock.
@@ -149,7 +166,9 @@ function startsBetween(event: IcsEvent, from: number, to: number): number[] {
   return [...new Set(walls)].filter((wall) => {
     const date = Math.floor(wall / SECONDS_PER_DAY);
 
-    return date >= from && date <= to && !event.excluded.has(date);
+    return (
+      date >= from && date <= to && !event.excludedDays.has(date) && !event.excludedTimes.has(wall)
+    );
   });
 }
 
@@ -158,12 +177,13 @@ function spanAt(event: IcsEvent, wall: number, timeZone: string | undefined): [n
   if (event.days !== null) {
     return [date, date + event.days - 1];
   }
-  const moment = momentOf({
-    date,
-    seconds: wall - date * SECONDS_PER_DAY,
-    frame: event.start.frame,
-  });
-  const last = moment + Math.max(event.ms - 1000, 0);
+  const seconds = wall - date * SECONDS_PER_DAY;
+  const moment = momentOf({ date, seconds, frame: event.start.frame });
+  const ends =
+    event.nominalDays === 0
+      ? moment
+      : momentOf({ date: date + event.nominalDays, seconds, frame: event.start.frame });
+  const last = Math.max(ends + event.ms - 1000, moment);
 
   return [
     dayOfMoment(moment, event.start.frame, timeZone),
@@ -180,7 +200,7 @@ export function entriesIn(
   last: number,
   timeZone: string | undefined,
 ): Entry<IcsData>[] {
-  const span = event.days ?? Math.ceil(event.ms / MS_PER_DAY) + 1;
+  const span = event.days ?? Math.ceil(event.ms / MS_PER_DAY) + event.nominalDays + 1;
 
   return startsBetween(event, first - span - 2, last + 2)
     .map((wall) => spanAt(event, wall, timeZone))

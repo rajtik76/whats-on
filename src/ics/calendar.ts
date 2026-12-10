@@ -2,9 +2,8 @@ import { type Calendar, type Entry, byStart } from "../calendar.ts";
 import { type Day, rangeOf, serial } from "../day.ts";
 import { isTimeZone } from "../zone.ts";
 import { componentsNamed, parseComponents } from "./components.ts";
-import { type IcsData, entriesIn, eventOf } from "./events.ts";
+import { type IcsData, entriesIn, eventOf, exclude } from "./events.ts";
 import { unfold } from "./lines.ts";
-import { dateIn } from "./time.ts";
 
 export interface IcsOptions {
   timeZone?: string;
@@ -20,7 +19,7 @@ export function fromIcs(id: string, text: string, options: IcsOptions = {}): Cal
   for (const change of events) {
     for (const series of events) {
       if (change.replaces !== null && series.replaces === null && series.uid === change.uid) {
-        series.excluded.add(dateIn(change.replaces, series.start.frame));
+        exclude(series, change.replaces);
       }
     }
   }
