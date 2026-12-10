@@ -1,6 +1,6 @@
 {
   "name": "whats-on",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Plug in any calendars - holidays, name days, your own rules - and ask what is on for a given day.",
   "keywords": [
     "advent",
