@@ -5,7 +5,7 @@ Plug in any calendars - holidays, name days, your own rules - and ask what's on 
 Framework agnostic, no runtime dependencies, written in TypeScript and shipped as plain ES modules with type declarations.
 
 ```bash
-npm install whats-on
+npm install @rajtik76/whats-on
 ```
 
 ## Examples
@@ -13,7 +13,7 @@ npm install whats-on
 ### One source
 
 ```js
-import { createCalendar, fromRules } from "whats-on";
+import { createCalendar, fromRules } from "@rajtik76/whats-on";
 
 const holidays = fromRules("holidays", [
   { id: "new-year", title: "New Year's Day", on: "01-01" },
@@ -56,7 +56,7 @@ cal.on("2026-11-26");
 A rule with `from` and `to` covers every day in between. Each entry tells where its period starts and ends, so you can work out how far into it a day is.
 
 ```js
-import { createCalendar, daysBetween, fromRules } from "whats-on";
+import { createCalendar, daysBetween, fromRules } from "@rajtik76/whats-on";
 
 const seasons = fromRules("seasons", [
   // Advent starts on the 4th Sunday before Christmas Day
