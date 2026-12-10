@@ -26,10 +26,11 @@ type Span = [start: number, end: number];
 
 const MAX_SPAN = 365;
 
-// Validation keeps every expression within a year of its own year, and a period within a year
-// of its start, so two years either side always hold the anchor of any occurrence.
+// Validation keeps an expression within 366 days of its own year, so it can land two calendar
+// years from its anchor (12-31 + 366 days). A period then runs up to a year past its start,
+// so the anchor of a start, and of the end found from that start, is at most three years away.
 function yearsAround(year: number): number[] {
-  return [year - 2, year - 1, year, year + 1, year + 2];
+  return [year - 3, year - 2, year - 1, year, year + 1, year + 2, year + 3];
 }
 
 function appliesIn(rule: Rule, year: number): boolean {

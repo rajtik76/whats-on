@@ -255,3 +255,37 @@ describe("malformed input never slips through", () => {
     }
   });
 });
+
+describe("on() and between() never disagree, even at the edge of the allowed shifts", () => {
+  const edgy = createCalendar([
+    fromRules("edgy", [
+      {
+        id: "late-start",
+        title: "Late start",
+        from: { date: "12-31", days: 366 },
+        to: { date: "02-29", days: -59 },
+      },
+      { id: "early-start", title: "Early start", from: { date: "01-01", days: -366 }, to: "06-30" },
+      {
+        id: "far-sunday",
+        title: "Far Sunday",
+        from: { nth: 52, weekday: "sun", after: "12-31" },
+        to: "12-31",
+      },
+      { id: "easter-far", title: "Easter far", from: { easter: 300 }, to: { easter: -60 } },
+      { id: "long-shifted-end", title: "Long end", from: "07-01", to: { date: "07-01", days: -1 } },
+      { id: "single", title: "Single", on: { nth: 52, weekday: "fri", before: "01-01", days: 2 } },
+    ]),
+  ]);
+
+  it("returns every occurrence on each of its days, and nothing else", () => {
+    const listed = edgy.between("2023-01-01", "2026-12-31");
+    const key = (one: Occurrence) => `${one.id}/${one.start}/${one.end}`;
+
+    for (const day of days("2023-01-01", "2026-12-31")) {
+      const expected = listed.filter((one) => one.start <= day && day <= one.end).map(key);
+
+      expect(edgy.on(day).map(key).sort(), day).toStrictEqual(expected.sort());
+    }
+  });
+});

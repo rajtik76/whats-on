@@ -2,6 +2,7 @@ import { expect, it } from "vite-plus/test";
 import {
   type Day,
   addDays,
+  createCalendar,
   dayOfWeek,
   daysBetween,
   easterSunday,
@@ -572,4 +573,22 @@ it("refuses a year that is not whole for Easter", () => {
   expect(() => easterSunday(Number.NaN)).toThrow(RangeError);
   expect(() => easterSunday(-5)).toThrow(RangeError);
   expect(easterSunday(0)).toBe("0000-04-09");
+});
+
+it("finds a period on its last day when its start was shifted two years past its anchor", () => {
+  const calendar = createCalendar([
+    fromRules("c", [
+      { id: "a", title: "A", from: { date: "12-31", days: 366 }, to: { date: "02-29", days: -59 } },
+    ]),
+  ]);
+  const fromAnchor2021 = {
+    id: "a",
+    calendar: "c",
+    title: "A",
+    start: "2023-01-01",
+    end: "2024-01-01",
+  };
+
+  expect(calendar.on("2024-01-01")).toContainEqual(fromAnchor2021);
+  expect(calendar.between("2024-01-01", "2024-01-01")).toStrictEqual(calendar.on("2024-01-01"));
 });
