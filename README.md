@@ -141,7 +141,7 @@ const comingUp = cal.between(today, addDays(today, 364)).filter((entry) => entry
 
 ### Rules
 
-`fromRules(id, rules)` builds a calendar from plain data, so the rules can live in a JSON file. Malformed rules throw a `TypeError` naming the rule.
+`fromRules(id, rules)` builds a calendar from plain data, so the rules can live in a JSON file. Malformed rules, including unknown keys such as a misspelt `sinse`, throw a `TypeError` naming the rule.
 
 ```js
 fromRules("family", [
@@ -173,7 +173,7 @@ A rule has `id`, `title`, optional `data`, and either `on` for a single day or `
 | `{ date: "03-01", days: -1 }`                          | the day before 1 March (last day of February) |
 | `{ nth: 4, weekday: "sun", before: "12-25", days: 1 }` | the day after the 1st Advent Sunday           |
 
-Every object expression takes an optional `days` to shift the result; `{ date: ... }` wraps a plain date so it can be shifted too. Weekdays are `sun`, `mon`, `tue`, `wed`, `thu`, `fri`, `sat`. `before` and `after` never count the date itself and take any expression. A day that does not exist in a given year (29 February, a 5th Monday) simply has no entry that year. Occurrences reaching past `0000-01-01` or `9999-12-31` are left out.
+Every object expression takes an optional `days` to shift the result; `{ date: ... }` wraps a plain date so it can be shifted too. All shifts in an expression together may move it by a year at most. Weekdays are `sun`, `mon`, `tue`, `wed`, `thu`, `fri`, `sat`. `before` and `after` never count the date itself and take any expression. A day that does not exist in a given year (29 February, a 5th Monday) simply has no entry that year. Occurrences reaching past `0000-01-01` or `9999-12-31` are left out.
 
 ### Your own function
 
