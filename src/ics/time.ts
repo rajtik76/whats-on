@@ -1,4 +1,4 @@
-import { serialFrom, toDay, serial } from "../day.ts";
+import { serialFrom } from "../day.ts";
 import { isTimeZone, wallClock, zonedMoment } from "../zone.ts";
 import type { Property } from "./lines.ts";
 
@@ -130,5 +130,7 @@ export function dayOfMoment(moment: number, frame: Frame, timeZone: string | und
       ? "UTC"
       : (timeZone ?? (frame.kind === "zone" ? frame.zone : undefined));
 
-  return serial(toDay(moment, zone));
+  const wall = wallClock(moment, zone);
+
+  return serialFrom(wall.year, wall.month, wall.day)!;
 }

@@ -1,5 +1,5 @@
 import type { Entry } from "../calendar.ts";
-import { daySerial } from "../day.ts";
+import { daySerial, isSupported } from "../day.ts";
 import { type Component, propertiesOf, propertyOf } from "./components.ts";
 import { splitText, unescapeText } from "./lines.ts";
 import { type Recurrence, parseRule, recurrences } from "./rrule.ts";
@@ -50,7 +50,11 @@ function length(component: Component, start: Stamp, fail: (message: string) => n
     if ((end.frame.kind === "date") !== allDay) {
       fail("mixes a date and a date-time in DTSTART and DTEND");
     }
-    seconds = (momentOf(end) - momentOf(start)) / 1000;
+    const absolute = (stamp: Stamp) => stamp.frame.kind === "utc" || stamp.frame.kind === "zone";
+    seconds =
+      absolute(start) && absolute(end)
+        ? (momentOf(end) - momentOf(start)) / 1000
+        : wallSecondsIn(end, start.frame) - wallSecondsIn(start, start.frame);
   } else if (duration !== undefined) {
     seconds = parseDuration(duration.value);
   }
@@ -109,10 +113,12 @@ export function eventOf(component: Component, index: number): IcsEvent {
   if (recurrenceId?.params.RANGE?.toUpperCase() === "THISANDFUTURE") {
     fail("uses RECURRENCE-ID with RANGE=THISANDFUTURE, which is not supported");
   }
-  const datesOf = (name: string) =>
-    propertiesOf(component, name).flatMap((property) =>
-      parseStamps(property).map((stamp) => dateIn(stamp, start.frame)),
-    );
+  const stampsOf = (name: string) => propertiesOf(component, name).flatMap(parseStamps);
+  // An RDATE with its own time keeps it; one given as a date takes the time of DTSTART.
+  const rdateWall = (stamp: Stamp) =>
+    stamp.frame.kind === "date"
+      ? stamp.date * SECONDS_PER_DAY + start.seconds
+      : wallSecondsIn(stamp, start.frame);
   const summary = propertyOf(component, "SUMMARY");
 
   return {
@@ -122,50 +128,70 @@ export function eventOf(component: Component, index: number): IcsEvent {
     start,
     ...length(component, start, fail),
     rule: rrule === undefined ? null : parseRule(rrule.value, untilIn(start, rrule), fail),
-    extra: datesOf("RDATE"),
-    excluded: new Set(datesOf("EXDATE")),
+    extra: stampsOf("RDATE").map(rdateWall),
+    excluded: new Set(stampsOf("EXDATE").map((stamp) => dateIn(stamp, start.frame))),
     replaces: recurrenceId === undefined ? null : parseStamp(recurrenceId),
     cancelled: propertyOf(component, "STATUS")?.value.toUpperCase() === "CANCELLED",
   };
 }
 
+// Occurrence starts between the days `from` and `to`, as seconds on the event's own wall clock.
 function startsBetween(event: IcsEvent, from: number, to: number): number[] {
   const series =
     event.rule === null
       ? [event.start.date]
       : recurrences(event.rule, event.start.date, event.start.seconds, from, to);
+  const walls = [
+    ...series.map((date) => date * SECONDS_PER_DAY + event.start.seconds),
+    ...event.extra,
+  ];
 
-  return [...new Set([...series, ...event.extra])].filter(
-    (date) => date >= from && date <= to && !event.excluded.has(date),
-  );
+  return [...new Set(walls)].filter((wall) => {
+    const date = Math.floor(wall / SECONDS_PER_DAY);
+
+    return date >= from && date <= to && !event.excluded.has(date);
+  });
 }
 
-function entryAt(event: IcsEvent, date: number, timeZone: string | undefined): Entry<IcsData> {
-  const base = { id: event.uid, title: event.title, data: event.data };
+function spanAt(event: IcsEvent, wall: number, timeZone: string | undefined): [number, number] {
+  const date = Math.floor(wall / SECONDS_PER_DAY);
   if (event.days !== null) {
-    return { ...base, start: daySerial(date), end: daySerial(date + event.days - 1) };
+    return [date, date + event.days - 1];
   }
-  const moment = momentOf({ ...event.start, date });
+  const moment = momentOf({
+    date,
+    seconds: wall - date * SECONDS_PER_DAY,
+    frame: event.start.frame,
+  });
   const last = moment + Math.max(event.ms - 1000, 0);
 
-  return {
-    ...base,
-    start: daySerial(dayOfMoment(moment, event.start.frame, timeZone)),
-    end: daySerial(dayOfMoment(last, event.start.frame, timeZone)),
-  };
+  return [
+    dayOfMoment(moment, event.start.frame, timeZone),
+    dayOfMoment(last, event.start.frame, timeZone),
+  ];
 }
 
 // An occurrence that reaches `first` starts at most its own length before it; reading it in
-// another time zone moves it by a day at most either way.
+// another time zone moves it by up to two days, as zone offsets lie up to 26 hours apart.
+// Occurrences reaching past 0000-01-01 or 9999-12-31 cannot be written as days and are left out.
 export function entriesIn(
   event: IcsEvent,
   first: number,
   last: number,
   timeZone: string | undefined,
-) {
+): Entry<IcsData>[] {
   const span = event.days ?? Math.ceil(event.ms / MS_PER_DAY) + 1;
 
-  return startsBetween(event, first - span - 1, last + 1)
-    .map((date) => entryAt(event, date, timeZone))
-    .filter((entry) => entry.start <= daySerial(last) && daySerial(first) <= entry.end);
+  return startsBetween(event, first - span - 2, last + 2)
+    .map((wall) => spanAt(event, wall, timeZone))
+    .filter(
+      ([start, end]) => isSupported(start) && isSupported(end) && start <= last && first <= end,
+    )
+    .map(([start, end]) => ({
+      id: event.uid,
+      title: event.title,
+      data: event.data,
+      start: daySerial(start),
+      end: daySerial(end),
+    }));
 }
