@@ -1,0 +1,84 @@
+import { type Day, daySerial, monthOf, serialFrom, serialOf, weekdayOf } from "./day.ts";
+
+export type Weekday = "sun" | "mon" | "tue" | "wed" | "thu" | "fri" | "sat";
+
+export const WEEKDAYS: readonly Weekday[] = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+
+export const MONTH_DAY = /^(\d{2})-(\d{2})$/;
+
+export type DateExpr =
+  | string
+  | { easter: number }
+  | { nth: number; weekday: Weekday; month: number }
+  | { nth: number; weekday: Weekday; before: DateExpr }
+  | { nth: number; weekday: Weekday; after: DateExpr };
+
+// Anonymous Gregorian computus (Meeus/Jones/Butcher).
+function easterSerial(year: number): number {
+  const a = year % 19;
+  const b = Math.floor(year / 100);
+  const c = year % 100;
+  const d = Math.floor(b / 4);
+  const e = b % 4;
+  const f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4);
+  const k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const n = h + l - 7 * m + 114;
+
+  return serialFrom(year, Math.floor(n / 31), (n % 31) + 1)!;
+}
+
+export function easterSunday(year: number): Day {
+  return daySerial(easterSerial(year));
+}
+
+export function monthDayOf(expr: string): [number, number] | null {
+  const match = MONTH_DAY.exec(expr);
+
+  return match === null ? null : [Number(match[1]), Number(match[2])];
+}
+
+function fixed(expr: string, year: number): number | null {
+  const monthDay = monthDayOf(expr);
+
+  return monthDay === null ? serialOf(expr) : serialFrom(year, ...monthDay);
+}
+
+// The nth weekday strictly after (direction 1) or before (direction -1) the anchor:
+// step once off the anchor, walk to the first matching weekday, then whole weeks.
+function nthFrom(anchor: number, weekday: number, nth: number, direction: 1 | -1): number {
+  const first = anchor + direction;
+  const toWeekday = ((((weekday - weekdayOf(first)) * direction) % 7) + 7) % 7;
+
+  return first + direction * (toWeekday + (nth - 1) * 7);
+}
+
+function nthInMonth(year: number, month: number, weekday: number, nth: number): number | null {
+  const result =
+    nth > 0
+      ? nthFrom(serialFrom(year, month, 1)! - 1, weekday, nth, 1)
+      : nthFrom(serialFrom(year + Math.floor(month / 12), (month % 12) + 1, 1)!, weekday, -nth, -1);
+
+  return monthOf(result) === month ? result : null;
+}
+
+export function resolve(expr: DateExpr, year: number): number | null {
+  if (typeof expr === "string") {
+    return fixed(expr, year);
+  }
+  if ("easter" in expr) {
+    return easterSerial(year) + expr.easter;
+  }
+  const weekday = WEEKDAYS.indexOf(expr.weekday);
+  if ("month" in expr) {
+    return nthInMonth(year, expr.month, weekday, expr.nth);
+  }
+  const before = "before" in expr;
+  const anchor = resolve(before ? expr.before : expr.after, year);
+
+  return anchor === null ? null : nthFrom(anchor, weekday, expr.nth, before ? -1 : 1);
+}
