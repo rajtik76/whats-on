@@ -62,7 +62,7 @@ function fixed(expr: string, year: number): number | null {
 
 // The nth weekday strictly after (direction 1) or before (direction -1) the anchor:
 // step once off the anchor, walk to the first matching weekday, then whole weeks.
-function nthFrom(anchor: number, weekday: number, nth: number, direction: 1 | -1): number {
+export function nthFrom(anchor: number, weekday: number, nth: number, direction: 1 | -1): number {
   const first = anchor + direction;
   const toWeekday = ((((weekday - weekdayOf(first)) * direction) % 7) + 7) % 7;
 

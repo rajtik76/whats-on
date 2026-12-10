@@ -1,3 +1,5 @@
+import { wallClock } from "./zone.ts";
+
 export type Day = string;
 
 const MS_PER_DAY = 86_400_000;
@@ -73,34 +75,8 @@ export function dayOfWeek(day: Day): number {
   return weekdayOf(serial(day));
 }
 
-const formats = new Map<string, Intl.DateTimeFormat>();
-
-function formatFor(timeZone: string | undefined): Intl.DateTimeFormat {
-  const key = timeZone ?? "";
-  let format = formats.get(key);
-  if (format === undefined) {
-    format = new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      era: "short",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    });
-    formats.set(key, format);
-  }
-
-  return format;
-}
-
-// Intl counts years before 1 AD by era (1 BC, 2 BC); the astronomical year is 1 - that.
 export function toDay(moment: Date | number, timeZone?: string): Day {
-  const parts = Object.fromEntries(
-    formatFor(timeZone)
-      .formatToParts(moment)
-      .map((part) => [part.type, part.value]),
-  );
-  const eraYear = Number(parts.year);
-  const year = parts.era === "BC" ? 1 - eraYear : eraYear;
+  const wall = wallClock(moment, timeZone);
 
-  return daySerial(serialFrom(year, Number(parts.month), Number(parts.day))!);
+  return daySerial(serialFrom(wall.year, wall.month, wall.day)!);
 }

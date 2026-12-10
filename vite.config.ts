@@ -5,6 +5,7 @@ export default defineConfig({
     "*": "vp check --fix",
   },
   pack: {
+    entry: { index: "src/index.ts", ics: "src/ics/index.ts" },
     dts: {
       generator: "tsrs",
     },

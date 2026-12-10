@@ -28,6 +28,7 @@
   "sideEffects": false,
   "exports": {
     ".": "./dist/index.mjs",
+    "./ics": "./dist/ics.mjs",
     "./package.json": "./package.json"
   },
   "publishConfig": {
