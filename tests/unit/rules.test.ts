@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { type Day, daysBetween, easterSunday, fromRules } from "../../src/index.ts";
+import { type Day, addDays, daysBetween, easterSunday, fromRules } from "../../src/index.ts";
 
 const ids = (calendar: { on(day: Day): { id: string }[] }, day: Day) =>
   calendar.on(day).map((entry) => entry.id);
@@ -427,4 +427,37 @@ it("counts since and until in the year an occurrence starts", () => {
   expect(ids(sunday, "2026-12-27")).toEqual([]);
   expect(ids(sunday, "2027-12-26")).toEqual(["x"]);
   expect(ids(longOneOff, "2026-06-01")).toEqual([]);
+});
+
+it("leaves out a period that starts before 0000-01-01 instead of failing", () => {
+  const calendar = fromRules("test", [
+    { id: "x", title: "X", from: { date: "01-01", days: -10 }, to: "01-05" },
+  ]);
+
+  expect(calendar.on("0000-01-03")).toEqual([]);
+  expect(ids(calendar, "0000-12-25")).toEqual(["x"]);
+});
+
+it("finds days shifted by more than a year", () => {
+  const calendar = fromRules("test", [
+    { id: "days", title: "Days", on: { date: "01-01", days: 800 } },
+    { id: "easter", title: "Easter", on: { easter: 800 } },
+    { id: "sundays", title: "Sundays", on: { nth: 60, weekday: "sun", before: "12-25" } },
+    { id: "back", title: "Back", on: { date: "01-01", days: -800 } },
+  ]);
+
+  expect(ids(calendar, addDays("2025-01-01", 800))).toEqual(["days"]);
+  expect(ids(calendar, addDays(easterSunday(2024), 800))).toEqual(["easter"]);
+  expect(ids(calendar, addDays("2026-12-20", -59 * 7))).toEqual(["sundays"]);
+  expect(ids(calendar, addDays("2030-01-01", -800))).toEqual(["back"]);
+});
+
+it("ends a period at a far-shifted end", () => {
+  const calendar = fromRules("test", [
+    { id: "x", title: "X", from: "06-01", to: { date: "01-01", days: 520 } },
+  ]);
+
+  expect(calendar.on("2026-06-02")).toEqual([
+    { id: "x", title: "X", start: "2026-06-01", end: addDays("2025-01-01", 520) },
+  ]);
 });

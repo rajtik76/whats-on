@@ -1,6 +1,6 @@
 import type { Calendar, Entry } from "./calendar.ts";
 import { type Day, daySerial, isSupported, serial, yearOf } from "./day.ts";
-import { type DateExpr, isAbsolute, resolve } from "./expr.ts";
+import { type DateExpr, isAbsolute, reach, resolve } from "./expr.ts";
 import { checkRule } from "./validate.ts";
 
 interface RuleBase<D> {
@@ -27,6 +27,12 @@ type Span = [start: number, end: number];
 const MAX_SPAN = 365;
 const FIRST_YEAR = 0;
 
+function yearsAround(year: number, expr: DateExpr): number[] {
+  const spread = Math.ceil(reach(expr) / MAX_SPAN) + 1;
+
+  return Array.from({ length: 2 * spread + 1 }, (_, index) => year - spread + index);
+}
+
 function appliesIn(rule: Rule, year: number): boolean {
   return (rule.since ?? year) <= year && year <= (rule.until ?? year);
 }
@@ -44,25 +50,26 @@ function span(rule: Rule, year: number): Span | null {
   if (isAbsolute(rule.to)) {
     return [start, resolve(rule.to, year)!];
   }
-  const end = [resolve(rule.to, year), resolve(rule.to, year + 1)].find(
-    (candidate) => candidate !== null && start <= candidate && candidate - start <= MAX_SPAN,
-  );
+  const ends = yearsAround(year, rule.to)
+    .map((anchor) => resolve(rule.to, anchor))
+    .filter((end): end is number => end !== null && start <= end && end - start <= MAX_SPAN);
 
-  return end == null ? null : [start, end];
+  return ends.length === 0 ? null : [start, Math.min(...ends)];
 }
 
-// A rule anchored in one year can land in the next (an interval over New Year) or in the
-// previous one (the Sunday before 2 January), so the day is looked up one year either side.
+// A rule anchored in one year can land in another (an interval over New Year, the Sunday
+// before 2 January, a shift by days), so the day is looked up in every year the rule can reach.
 // One-off dates resolve the same from every anchor; the map keeps each start once.
 // Occurrences reaching past 0000-01-01 or 9999-12-31 cannot be written as days and are left out.
 function spansAround(rule: Rule, today: number, year: number): Span[] {
   const spans = new Map<number, Span>();
-  for (const anchor of [year - 1, year, year + 1]) {
+  for (const anchor of yearsAround(year, "on" in rule ? rule.on : rule.from)) {
     const found = anchor >= FIRST_YEAR ? span(rule, anchor) : null;
     if (
       found !== null &&
       found[0] <= today &&
       today <= found[1] &&
+      isSupported(found[0]) &&
       isSupported(found[1]) &&
       appliesIn(rule, yearOf(found[0]))
     ) {

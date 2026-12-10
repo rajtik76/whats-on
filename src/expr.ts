@@ -71,6 +71,26 @@ function nthInMonth(year: number, month: number, weekday: number, nth: number): 
   return monthOf(result) === month ? result : null;
 }
 
+// How many days an expression can land away from its own year: offsets plus the weeks
+// walked from an anchor. Callers widen their search by this much so no occurrence is missed.
+export function reach(expr: DateExpr): number {
+  if (typeof expr === "string") {
+    return 0;
+  }
+  const shift = Math.abs(expr.days ?? 0);
+  if ("date" in expr) {
+    return reach(expr.date) + shift;
+  }
+  if ("easter" in expr) {
+    return Math.abs(expr.easter) + shift;
+  }
+  if ("month" in expr) {
+    return shift;
+  }
+
+  return reach("before" in expr ? expr.before : expr.after) + expr.nth * 7 + shift;
+}
+
 export function isAbsolute(expr: DateExpr): boolean {
   if (typeof expr === "string") {
     return monthDayOf(expr) === null;
