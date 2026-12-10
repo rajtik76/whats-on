@@ -6,6 +6,7 @@ export interface Property {
 
 export function unfold(text: string): string[] {
   return text
+    .replace(/^\uFEFF/, "")
     .replace(/\r\n|\r/g, "\n")
     .replace(/\n[ \t]/g, "")
     .split("\n")

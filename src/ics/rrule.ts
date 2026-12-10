@@ -278,8 +278,8 @@ export function recurrences(
     if (first > to) {
       return found;
     }
-    const withStart = offset === 0 ? [...new Set([start, ...days])] : days;
-    for (const day of withStart.sort((one, other) => one - other)) {
+    const unique = [...new Set(offset === 0 ? [start, ...days] : days)];
+    for (const day of unique.sort((one, other) => one - other)) {
       if (day < start) {
         continue;
       }
