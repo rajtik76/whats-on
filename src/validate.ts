@@ -21,6 +21,14 @@ function checkFixed(rule: Fields, expr: string, field: string): void {
   }
 }
 
+function checkFullDateOrder(rule: Fields, from: unknown, to: unknown): void {
+  const start = typeof from === "string" ? serialOf(from) : null;
+  const end = typeof to === "string" ? serialOf(to) : null;
+  if (start !== null && end !== null && end < start) {
+    fail(rule, "ends before it starts");
+  }
+}
+
 function checkWeekday(rule: Fields, expr: Fields, field: string): void {
   if (!WEEKDAYS.includes(expr.weekday as Weekday)) {
     fail(rule, `needs ${field}.weekday, one of ${WEEKDAYS.join(", ")}`);
@@ -28,7 +36,12 @@ function checkWeekday(rule: Fields, expr: Fields, field: string): void {
   if (!isWholeNumber(expr.nth) || expr.nth === 0) {
     fail(rule, `needs ${field}.nth, a whole number other than 0`);
   }
-  if ("month" in expr) {
+  const relations = ["month", "before", "after"].filter((key) => key in expr);
+  if (relations.length !== 1) {
+    fail(rule, `needs exactly one of month, before or after in ${field}`);
+  }
+  const relation = relations[0]!;
+  if (relation === "month") {
     if (!isWholeNumber(expr.month) || expr.month < 1 || expr.month > 12) {
       fail(rule, `needs ${field}.month from 1 to 12`);
     }
@@ -40,10 +53,6 @@ function checkWeekday(rule: Fields, expr: Fields, field: string): void {
   }
   if (expr.nth < 0) {
     fail(rule, `needs ${field}.nth of 1 or more with before or after`);
-  }
-  const relation = ["before", "after"].find((key) => key in expr);
-  if (relation === undefined) {
-    fail(rule, `needs month, before or after in ${field}`);
   }
   checkExpr(rule, expr[relation], `${field}.${relation}`);
 }
@@ -78,11 +87,18 @@ export function checkRule(value: unknown): asserts value is Rule {
       fail(rule, `needs a whole year in ${field}`);
     }
   }
+  if (isWholeNumber(rule.since) && isWholeNumber(rule.until) && rule.since > rule.until) {
+    fail(rule, "has since after until");
+  }
+  if ("on" in rule && ("from" in rule || "to" in rule)) {
+    fail(rule, "has both on and from/to");
+  }
   if ("on" in rule) {
     checkExpr(rule, rule.on, "on");
   } else if ("from" in rule && "to" in rule) {
     checkExpr(rule, rule.from, "from");
     checkExpr(rule, rule.to, "to");
+    checkFullDateOrder(rule, rule.from, rule.to);
   } else {
     fail(rule, "needs either on, or from and to");
   }
