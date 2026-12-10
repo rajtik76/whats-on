@@ -54,13 +54,18 @@ export function createCalendar<D = unknown>(
     }
     const found = new Map<string, Occurrence<D>>();
     for (let offset = 0; offset <= length; offset += 1) {
+      const seenToday = new Map<string, number>();
       for (const occurrence of on(addDays(from, offset))) {
-        const key = JSON.stringify([
+        const same = JSON.stringify([
           occurrence.calendar,
           occurrence.id,
           occurrence.start,
           occurrence.end,
         ]);
+        // Identical-looking entries of one day are told apart by their order on that day.
+        const nth = seenToday.get(same) ?? 0;
+        seenToday.set(same, nth + 1);
+        const key = `${same}#${nth}`;
         if (!found.has(key)) {
           found.set(key, occurrence);
         }

@@ -143,6 +143,21 @@ describe("between", () => {
     ]);
   });
 
+  it("keeps rules sharing an id and dates apart, as on() does", () => {
+    const calendar = createCalendar([
+      fromRules("shifts", [
+        { id: "shift", title: "Morning shift", on: "01-01", data: { from: 6 } },
+        { id: "shift", title: "Night shift", on: "01-01", data: { from: 22 } },
+      ]),
+    ]);
+
+    expect(calendar.between("2025-12-30", "2026-01-02")).toStrictEqual(calendar.on("2026-01-01"));
+    expect(calendar.between("2026-01-01", "2026-01-01").map((one) => one.title)).toStrictEqual([
+      "Morning shift",
+      "Night shift",
+    ]);
+  });
+
   it("returns nothing for a quiet range", () => {
     expect(createCalendar([usHolidays]).between("2026-08-01", "2026-08-31")).toStrictEqual([]);
   });
