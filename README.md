@@ -124,6 +124,21 @@ interface Entry<D = unknown> {
 
 There are three ways to make one.
 
+### A range of days
+
+`between(from, to)` on a combined calendar returns every occurrence touching the range, each once and sorted by start. Periods already running on `from` come with their real start.
+
+```js
+const cal = createCalendar([holidays, seasons]);
+
+cal.between("2026-12-20", "2027-01-05");
+// Advent (from 2026-11-29), Winter break, Christmas Day, New Year's Day
+
+// Coming up next: one entry per holiday, starting today or later
+const today = "2026-12-26";
+const comingUp = cal.between(today, addDays(today, 364)).filter((entry) => entry.start >= today);
+```
+
 ### Rules
 
 `fromRules(id, rules)` builds a calendar from plain data, so the rules can live in a JSON file. Malformed rules throw a `TypeError` naming the rule.
@@ -142,21 +157,23 @@ fromRules("family", [
 ]);
 ```
 
-A rule has `id`, `title`, optional `data`, and either `on` for a single day or `from` and `to` for a period, both ends included. A period ends on the first `to` on or after `from`, at most a year later, so `to` before `from` crosses New Year. Optional `since` and `until` limit the rule to a range of years, both inclusive; a period counts in the year it starts. Rules with the same `id` are fine, for example one school break split into several periods.
+A rule has `id`, `title`, optional `data`, and either `on` for a single day or `from` and `to` for a period, both ends included. A period ends on the first `to` on or after `from`, at most a year later, so `to` before `from` crosses New Year. A one-off period, with full dates at both ends, can be any length; a one-off `to` needs a one-off `from`. Optional `since` and `until` limit the rule to a range of years, both inclusive; a period counts in the year it starts. Rules with the same `id` are fine, for example one school break split into several periods.
 
 `on`, `from` and `to` take a date expression:
 
-| Expression                                         | Day                                       |
-| -------------------------------------------------- | ----------------------------------------- |
-| `"12-24"`                                          | 24 December every year                    |
-| `"2026-12-24"`                                     | that day only                             |
-| `{ easter: -2 }`                                   | 2 days before Easter Sunday (Good Friday) |
-| `{ nth: 2, weekday: "sun", month: 5 }`             | 2nd Sunday of May                         |
-| `{ nth: -1, weekday: "fri", month: 11 }`           | last Friday of November                   |
-| `{ nth: 4, weekday: "sun", before: "12-25" }`      | 4th Sunday before 25 December (Advent)    |
-| `{ nth: 1, weekday: "mon", after: { easter: 0 } }` | 1st Monday after Easter Sunday            |
+| Expression                                             | Day                                           |
+| ------------------------------------------------------ | --------------------------------------------- |
+| `"12-24"`                                              | 24 December every year                        |
+| `"2026-12-24"`                                         | that day only                                 |
+| `{ easter: -2 }`                                       | 2 days before Easter Sunday (Good Friday)     |
+| `{ nth: 2, weekday: "sun", month: 5 }`                 | 2nd Sunday of May                             |
+| `{ nth: -1, weekday: "fri", month: 11 }`               | last Friday of November                       |
+| `{ nth: 4, weekday: "sun", before: "12-25" }`          | 4th Sunday before 25 December (Advent)        |
+| `{ nth: 1, weekday: "mon", after: { easter: 0 } }`     | 1st Monday after Easter Sunday                |
+| `{ date: "03-01", days: -1 }`                          | the day before 1 March (last day of February) |
+| `{ nth: 4, weekday: "sun", before: "12-25", days: 1 }` | the day after the 1st Advent Sunday           |
 
-Weekdays are `sun`, `mon`, `tue`, `wed`, `thu`, `fri`, `sat`. `before` and `after` never count the date itself and take any expression. A day that does not exist in a given year (29 February, a 5th Monday) simply has no entry that year. Occurrences reaching past `0000-01-01` or `9999-12-31` are left out.
+Every object expression takes an optional `days` to shift the result; `{ date: ... }` wraps a plain date so it can be shifted too. Weekdays are `sun`, `mon`, `tue`, `wed`, `thu`, `fri`, `sat`. `before` and `after` never count the date itself and take any expression. A day that does not exist in a given year (29 February, a 5th Monday) simply has no entry that year. Occurrences reaching past `0000-01-01` or `9999-12-31` are left out.
 
 ### Your own function
 
