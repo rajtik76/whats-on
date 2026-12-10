@@ -18,19 +18,22 @@ export type DateExpr =
 
 type ObjectExpr = Exclude<DateExpr, string>;
 
-// Anonymous Gregorian computus (Meeus/Jones/Butcher).
+const mod = (value: number, by: number) => ((value % by) + by) % by;
+
+// Anonymous Gregorian computus (Meeus/Jones/Butcher), with a floored modulo so that the
+// proleptic years before 0 work too.
 function easterSerial(year: number): number {
-  const a = year % 19;
+  const a = mod(year, 19);
   const b = Math.floor(year / 100);
-  const c = year % 100;
+  const c = mod(year, 100);
   const d = Math.floor(b / 4);
-  const e = b % 4;
+  const e = mod(b, 4);
   const f = Math.floor((b + 8) / 25);
   const g = Math.floor((b - f + 1) / 3);
-  const h = (19 * a + b - d - g + 15) % 30;
+  const h = mod(19 * a + b - d - g + 15, 30);
   const i = Math.floor(c / 4);
-  const k = c % 4;
-  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const k = mod(c, 4);
+  const l = mod(32 + 2 * e + 2 * i - h - k, 7);
   const m = Math.floor((a + 11 * h + 22 * l) / 451);
   const n = h + l - 7 * m + 114;
 
@@ -76,7 +79,7 @@ function nthInMonth(year: number, month: number, weekday: number, nth: number): 
 }
 
 // How many days an expression can land away from its own year: offsets plus the weeks
-// walked from an anchor. Callers widen their search by this much so no occurrence is missed.
+// walked from an anchor.
 export function reach(expr: DateExpr): number {
   if (typeof expr === "string") {
     return 0;

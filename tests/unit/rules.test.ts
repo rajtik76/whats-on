@@ -1,5 +1,12 @@
 import { expect, it } from "vite-plus/test";
-import { type Day, addDays, daysBetween, easterSunday, fromRules } from "../../src/index.ts";
+import {
+  type Day,
+  addDays,
+  dayOfWeek,
+  daysBetween,
+  easterSunday,
+  fromRules,
+} from "../../src/index.ts";
 
 const ids = (calendar: { on(day: Day): { id: string }[] }, day: Day) =>
   calendar.on(day).map((entry) => entry.id);
@@ -438,27 +445,25 @@ it("leaves out a period that starts before 0000-01-01 instead of failing", () =>
   expect(ids(calendar, "0000-12-25")).toEqual(["x"]);
 });
 
-it("finds days shifted by more than a year", () => {
+it("finds days shifted by up to a year, into the next or previous year", () => {
   const calendar = fromRules("test", [
-    { id: "days", title: "Days", on: { date: "01-01", days: 800 } },
-    { id: "easter", title: "Easter", on: { easter: 800 } },
-    { id: "sundays", title: "Sundays", on: { nth: 60, weekday: "sun", before: "12-25" } },
-    { id: "back", title: "Back", on: { date: "01-01", days: -800 } },
+    { id: "days", title: "Days", on: { date: "01-01", days: 366 } },
+    { id: "sundays", title: "Sundays", on: { nth: 52, weekday: "sun", before: "12-25" } },
+    { id: "back", title: "Back", on: { date: "01-01", days: -366 } },
   ]);
 
-  expect(ids(calendar, addDays("2025-01-01", 800))).toEqual(["days"]);
-  expect(ids(calendar, addDays(easterSunday(2024), 800))).toEqual(["easter"]);
-  expect(ids(calendar, addDays("2026-12-20", -59 * 7))).toEqual(["sundays"]);
-  expect(ids(calendar, addDays("2030-01-01", -800))).toEqual(["back"]);
+  expect(ids(calendar, "2026-01-02")).toEqual(["days"]);
+  expect(ids(calendar, addDays("2026-12-20", -51 * 7))).toEqual(["sundays"]);
+  expect(ids(calendar, addDays("2031-01-01", -366))).toEqual(["back"]);
 });
 
-it("ends a period at a far-shifted end", () => {
+it("ends a period at a shifted end in the next year", () => {
   const calendar = fromRules("test", [
-    { id: "x", title: "X", from: "06-01", to: { date: "01-01", days: 520 } },
+    { id: "x", title: "X", from: "06-01", to: { date: "01-01", days: 366 } },
   ]);
 
   expect(calendar.on("2026-06-02")).toEqual([
-    { id: "x", title: "X", start: "2026-06-01", end: addDays("2025-01-01", 520) },
+    { id: "x", title: "X", start: "2026-06-01", end: "2027-01-02" },
   ]);
 });
 
@@ -479,26 +484,58 @@ it("finds the end of a period that starts in the year after its anchor", () => {
   ]);
 });
 
-it("rejects shifts beyond the years 0000 to 9999 and stays quick near the limit", () => {
+it("rejects shifts of more than a year", () => {
   const broken = (on: unknown) => () => fromRules("test", [{ id: "x", title: "X", on } as never]);
 
-  expect(broken({ date: "01-01", days: 1e13 })).toThrow(
-    '"x" shifts on beyond the years 0000 to 9999',
-  );
-  expect(broken({ easter: 3_652_425 })).toThrow("shifts on beyond");
-  expect(broken({ date: { date: "01-01", days: 3_000_000 }, days: 3_000_000 })).toThrow(
-    "shifts on beyond",
-  );
-  expect(broken({ nth: 600_000, weekday: "sun", before: "01-01" })).toThrow("shifts on beyond");
+  expect(broken({ date: "01-01", days: 367 })).toThrow('"x" shifts on by more than a year');
+  expect(broken({ date: "01-01", days: 1e13 })).toThrow("shifts on by more than a year");
+  expect(broken({ easter: 367 })).toThrow("shifts on by more than a year");
+  expect(broken({ date: { date: "01-01", days: 200 }, days: 200 })).toThrow("shifts on");
+  expect(broken({ nth: 53, weekday: "sun", before: "01-01" })).toThrow("shifts on");
   expect(() =>
     fromRules("test", [{ id: "x", title: "X", from: "01-01", to: { date: "01-01", days: 4e6 } }]),
-  ).toThrow("shifts to beyond");
+  ).toThrow("shifts to by more than a year");
+  expect(broken({ date: "01-01", days: -366 })).not.toThrow();
+});
 
-  const far = fromRules("test", [
-    { id: "far", title: "Far", on: { date: "01-01", days: 3_000_000 } },
+it("rejects unknown keys in rules and expressions", () => {
+  const rule = (extra: object) => () =>
+    fromRules("test", [{ id: "x", title: "X", ...extra } as never]);
+
+  expect(rule({ on: { easter: 0, after: "2024-05-01" } })).toThrow('"x" has unknown on.after');
+  expect(rule({ on: { date: "01-01", dasy: 1 } })).toThrow("has unknown on.dasy");
+  expect(rule({ on: { nth: 2, weekday: "sun", month: 5, before: "12-25" } })).toThrow(
+    "exactly one of month, before or after",
+  );
+  expect(
+    rule({ from: "01-01", to: { nth: 1, weekday: "mon", after: "01-01", date: "01-02" } }),
+  ).toThrow("exactly one of date, easter or weekday in to");
+  expect(rule({ on: "01-01", sinse: 2020 })).toThrow('"x" has unknown sinse');
+});
+
+it("finds days of year 0000 and 9999 anchored in the year outside", () => {
+  const calendar = fromRules("test", [
+    { id: "first", title: "First", on: { date: "12-31", days: 1 } },
+    { id: "last", title: "Last", on: { date: "01-01", days: -1 } },
+    { id: "late-easter", title: "Late Easter", on: { easter: 300 } },
   ]);
-  expect(ids(far, addDays("0000-01-01", 3_000_000))).toEqual(["far"]);
-  expect(ids(far, "2026-06-01")).toEqual([]);
+
+  expect(ids(calendar, "0000-01-01")).toEqual(["first"]);
+  expect(ids(calendar, "9999-12-31")).toEqual(["last"]);
+
+  const lateEaster: Day[] = [];
+  for (let day = "0000-01-01"; day <= "0000-03-31"; day = addDays(day, 1)) {
+    lateEaster.push(
+      ...calendar
+        .on(day)
+        .filter((one) => one.id === "late-easter")
+        .map(() => day),
+    );
+  }
+  const SATURDAY = 6;
+
+  expect(lateEaster).toHaveLength(1);
+  expect(dayOfWeek(lateEaster[0]!)).toBe(SATURDAY);
 });
 
 it("treats a weekday counted from a one-off date as one-off", () => {

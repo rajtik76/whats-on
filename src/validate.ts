@@ -1,4 +1,4 @@
-import { SUPPORTED_DAYS, serialFrom, serialOf } from "./day.ts";
+import { serialFrom, serialOf } from "./day.ts";
 import {
   type DateExpr,
   type Weekday,
@@ -12,12 +12,29 @@ import type { Rule } from "./rules.ts";
 
 type Fields = Record<string, unknown>;
 
+const MAX_REACH = 366;
+
+const RULE_KEYS = ["id", "title", "data", "since", "until", "on", "from", "to"];
+
+const EXPR_KEYS: Record<string, string[]> = {
+  date: ["date", "days"],
+  easter: ["easter", "days"],
+  weekday: ["weekday", "nth", "month", "before", "after", "days"],
+};
+
 const isWholeNumber = (value: unknown): value is number => Number.isInteger(value);
 
 function fail(rule: Fields, message: string): never {
   const id = typeof rule.id === "string" ? `"${rule.id}"` : "without id";
 
   throw new TypeError(`whats-on: rule ${id} ${message}`);
+}
+
+function checkKeys(rule: Fields, value: Fields, allowed: string[], field: string): void {
+  const unknown = Object.keys(value).find((key) => !allowed.includes(key));
+  if (unknown !== undefined) {
+    fail(rule, `has unknown ${field}${unknown}`);
+  }
 }
 
 function checkFixed(rule: Fields, expr: string, field: string): void {
@@ -75,6 +92,7 @@ function checkObject(rule: Fields, expr: Fields, field: string): void {
   if (kinds.length !== 1) {
     fail(rule, `needs exactly one of date, easter or weekday in ${field}`);
   }
+  checkKeys(rule, expr, EXPR_KEYS[kinds[0]!]!, `${field}.`);
   if (expr.days !== undefined && !isWholeNumber(expr.days)) {
     fail(rule, `needs a whole number in ${field}.days`);
   }
@@ -101,8 +119,8 @@ function checkExpr(rule: Fields, expr: unknown, field: string): void {
 
 function checkTopExpr(rule: Fields, expr: unknown, field: string): void {
   checkExpr(rule, expr, field);
-  if (reach(expr as DateExpr) > SUPPORTED_DAYS) {
-    fail(rule, `shifts ${field} beyond the years 0000 to 9999`);
+  if (reach(expr as DateExpr) > MAX_REACH) {
+    fail(rule, `shifts ${field} by more than a year`);
   }
 }
 
@@ -114,6 +132,7 @@ export function checkRule(value: unknown): asserts value is Rule {
   if (typeof rule.id !== "string" || rule.id === "") {
     fail(rule, "needs an id");
   }
+  checkKeys(rule, rule, RULE_KEYS, "");
   if (typeof rule.title !== "string") {
     fail(rule, "needs a title");
   }
