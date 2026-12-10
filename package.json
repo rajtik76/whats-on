@@ -5,7 +5,6 @@
   "keywords": [
     "advent",
     "calendar",
-    "czech",
     "easter",
     "holidays",
     "name-days",
@@ -29,7 +28,6 @@
   "sideEffects": false,
   "exports": {
     ".": "./dist/index.mjs",
-    "./cz": "./dist/cz.mjs",
     "./package.json": "./package.json"
   },
   "publishConfig": {
