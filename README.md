@@ -8,27 +8,81 @@ Framework agnostic, no runtime dependencies, written in TypeScript and shipped a
 npm install whats-on
 ```
 
-```js
-import { createCalendar, fromRules, toDay } from "whats-on";
-import { czPublicHolidays } from "whats-on/cz";
+## Examples
 
-const decor = fromRules("decor", [
-  { id: "christmas-tree", title: "Christmas tree", from: "12-24", to: "01-06" },
-  { id: "advent", title: "Advent", from: { nth: 4, weekday: "sun", before: "12-25" }, to: "12-24" },
+### One source
+
+```js
+import { createCalendar, fromRules } from "whats-on";
+
+const holidays = fromRules("holidays", [
+  { id: "new-year", title: "New Year's Day", on: "01-01" },
+  { id: "thanksgiving", title: "Thanksgiving", on: { nth: 4, weekday: "thu", month: 11 } },
+  { id: "christmas", title: "Christmas Day", on: "12-25" },
 ]);
 
-const cal = createCalendar([czPublicHolidays, decor]);
+const cal = createCalendar([holidays]);
 
-cal.on("2026-12-24");
+cal.on("2026-11-26");
+// [{ id: "thanksgiving", calendar: "holidays", title: "Thanksgiving",
+//    start: "2026-11-26", end: "2026-11-26" }]
+
+cal.on("2026-11-27"); // []
+```
+
+### Two sources
+
+Each entry says which calendar it came from.
+
+```js
+const birthdays = fromRules("birthdays", [
+  { id: "alice", title: "Alice's birthday", on: "11-26" },
+  { id: "bob", title: "Bob's birthday", on: "03-14" },
+]);
+
+const cal = createCalendar([holidays, birthdays]);
+
+cal.on("2026-11-26");
 // [
-//   { id: "christmas-eve", calendar: "cz-public-holidays", title: "Štědrý den",
-//     data: { en: "Christmas Eve", kind: "other" }, start: "2026-12-24", end: "2026-12-24" },
-//   { id: "christmas-tree", calendar: "decor", title: "Christmas tree",
-//     start: "2026-12-24", end: "2027-01-06" },
-//   { id: "advent", calendar: "decor", title: "Advent", start: "2026-11-29", end: "2026-12-24" },
+//   { id: "thanksgiving", calendar: "holidays", title: "Thanksgiving",
+//     start: "2026-11-26", end: "2026-11-26" },
+//   { id: "alice", calendar: "birthdays", title: "Alice's birthday",
+//     start: "2026-11-26", end: "2026-11-26" },
+// ]
+```
+
+### A source with periods
+
+A rule with `from` and `to` covers every day in between. Each entry tells where its period starts and ends, so you can work out how far into it a day is.
+
+```js
+import { createCalendar, daysBetween, fromRules } from "whats-on";
+
+const seasons = fromRules("seasons", [
+  // Advent starts on the 4th Sunday before Christmas Day
+  { id: "advent", title: "Advent", from: { nth: 4, weekday: "sun", before: "12-25" }, to: "12-24" },
+  // `to` before `from`: the period runs over New Year
+  { id: "winter-break", title: "Winter break", from: "12-20", to: "01-04" },
+]);
+
+const cal = createCalendar([seasons]);
+
+cal.on("2026-12-21");
+// [
+//   { id: "advent", calendar: "seasons", title: "Advent",
+//     start: "2026-11-29", end: "2026-12-24" },
+//   { id: "winter-break", calendar: "seasons", title: "Winter break",
+//     start: "2026-12-20", end: "2027-01-04" },
 // ]
 
-cal.on(toDay(new Date(), "Europe/Prague"));
+cal.on("2027-01-02");
+// [{ id: "winter-break", calendar: "seasons", title: "Winter break",
+//    start: "2026-12-20", end: "2027-01-04" }]
+
+// Candles lit on an Advent wreath: one more every Sunday of Advent
+const day = "2026-12-21";
+const advent = cal.on(day).find((entry) => entry.id === "advent");
+const candles = advent ? Math.floor(daysBetween(advent.start, day) / 7) + 1 : 0; // 4
 ```
 
 ## Days, not dates
@@ -36,7 +90,7 @@ cal.on(toDay(new Date(), "Europe/Prague"));
 A day is a `YYYY-MM-DD` string. It has no time and no time zone, so `2026-12-24` means Christmas Eve on any machine. Turn a moment into a day with `toDay`, naming the zone you care about:
 
 ```js
-toDay(new Date(), "Europe/Prague"); // "2026-12-10"
+toDay(new Date(), "America/New_York"); // "2026-12-10"
 toDay(Date.now()); // runtime time zone
 ```
 
@@ -147,7 +201,7 @@ function fromDateHolidays(id, holidays) {
   };
 }
 
-const slovakHolidays = fromDateHolidays("sk-holidays", new Holidays("SK"));
+const usHolidays = fromDateHolidays("us-holidays", new Holidays("US"));
 ```
 
 [namedays-cs](https://www.npmjs.com/package/namedays-cs) - Czech name days:
@@ -163,23 +217,10 @@ const namedays = {
 
     return names.length === 0
       ? []
-      : [{ id: "nameday", title: names.join(" a "), data: names, start: day, end: day }];
+      : [{ id: "nameday", title: names.join(", "), data: names, start: day, end: day }];
   },
 };
 ```
-
-## Using start and end
-
-Entries carry the whole occurrence, so the app can work out where in it a day lies. Candles on an Advent wreath, one more each Advent Sunday:
-
-```js
-const advent = cal.on(day).find((entry) => entry.id === "advent");
-const candles = advent ? Math.floor(daysBetween(advent.start, day) / 7) + 1 : 0;
-```
-
-## Czech public holidays
-
-`whats-on/cz` exports `czPublicHolidays`, the 13 days off under Act No. 245/2000 Coll. (Good Friday from 2016), and `czPublicHolidayRules`, the rules it is built from. Titles are Czech; `data` holds the English name in `en` and `kind`: `state` for a státní svátek, `other` for an ostatní svátek. Name days, Advent and decorations are left to your own rules.
 
 ## Development
 
