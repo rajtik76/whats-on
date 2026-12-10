@@ -104,7 +104,7 @@ Helpers for day arithmetic:
 | `isDay(value)`          | `true` for an existing `YYYY-MM-DD` day     |
 | `easterSunday(year)`    | Easter Sunday (Gregorian) as a day          |
 
-A malformed or impossible day such as `2026-02-30` throws a `TypeError`.
+Days run from `0000-01-01` to `9999-12-31`. A malformed or impossible day such as `2026-02-30` throws a `TypeError`; stepping past either end with `addDays` throws a `RangeError`.
 
 ## Calendars
 
@@ -142,7 +142,7 @@ fromRules("family", [
 ]);
 ```
 
-A rule has `id`, `title`, optional `data`, and either `on` for a single day or `from` and `to` for a run of days, both ends included. When `to` comes before `from`, the run crosses New Year. Optional `since` and `until` limit the rule to a range of years, both inclusive.
+A rule has `id`, `title`, optional `data`, and either `on` for a single day or `from` and `to` for a period, both ends included. A period ends on the first `to` on or after `from`, at most a year later, so `to` before `from` crosses New Year. Optional `since` and `until` limit the rule to a range of years, both inclusive; a period counts in the year it starts. Rules with the same `id` are fine, for example one school break split into several periods.
 
 `on`, `from` and `to` take a date expression:
 
@@ -156,7 +156,7 @@ A rule has `id`, `title`, optional `data`, and either `on` for a single day or `
 | `{ nth: 4, weekday: "sun", before: "12-25" }`      | 4th Sunday before 25 December (Advent)    |
 | `{ nth: 1, weekday: "mon", after: { easter: 0 } }` | 1st Monday after Easter Sunday            |
 
-Weekdays are `sun`, `mon`, `tue`, `wed`, `thu`, `fri`, `sat`. `before` and `after` never count the date itself and take any expression. A day that does not exist in a given year (29 February, a 5th Monday) simply has no entry that year.
+Weekdays are `sun`, `mon`, `tue`, `wed`, `thu`, `fri`, `sat`. `before` and `after` never count the date itself and take any expression. A day that does not exist in a given year (29 February, a 5th Monday) simply has no entry that year. Occurrences reaching past `0000-01-01` or `9999-12-31` are left out.
 
 ### Your own function
 
