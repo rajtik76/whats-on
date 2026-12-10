@@ -37,3 +37,22 @@ it("rejects a malformed day and a calendar without on()", () => {
   expect(() => createCalendar([decor]).on("24. 12. 2026")).toThrow(TypeError);
   expect(() => createCalendar([{ id: "x" } as never])).toThrow("on(day)");
 });
+
+it("walks a calendar without between() day by day, listing each period once", () => {
+  const camp: Calendar = {
+    id: "camp",
+    on: (day) =>
+      day >= "2026-07-01" && day <= "2026-07-10"
+        ? [
+            { id: "camp", title: "Camp", start: "2026-07-01", end: "2026-07-10" },
+            { id: "camp", title: "Camp, second group", start: "2026-07-01", end: "2026-07-10" },
+          ]
+        : [],
+  };
+
+  expect(
+    createCalendar([camp])
+      .between("2026-06-25", "2026-07-15")
+      .map((entry) => entry.title),
+  ).toEqual(["Camp", "Camp, second group"]);
+});
