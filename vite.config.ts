@@ -5,12 +5,7 @@ export default defineConfig({
     "*": "vp check --fix",
   },
   pack: {
-    deps: {
-      // tsdown <0.23 compatibility: resolve external dependency subpaths.
-      // Remove to preserve subpath imports as written (the new default).
-      // https://tsdown.dev/options/dependencies#deps-resolvedepsubpath
-      resolveDepSubpath: true,
-    },
+    entry: ["src/index.ts", "src/cz.ts"],
     dts: {
       generator: "tsrs",
     },
@@ -20,6 +15,13 @@ export default defineConfig({
     options: {
       typeAware: true,
       typeCheck: true,
+    },
+  },
+  test: {
+    coverage: {
+      provider: "v8",
+      include: ["src/**"],
+      thresholds: { 100: true },
     },
   },
   fmt: {},
