@@ -32,8 +32,10 @@ export function serial(day: string): number {
 const FIRST_SERIAL = serialFrom(0, 1, 1)!;
 const LAST_SERIAL = serialFrom(9999, 12, 31)!;
 
+export const SUPPORTED_DAYS = LAST_SERIAL - FIRST_SERIAL;
+
 export function isSupported(value: number): boolean {
-  return FIRST_SERIAL <= value && value <= LAST_SERIAL;
+  return Number.isInteger(value) && FIRST_SERIAL <= value && value <= LAST_SERIAL;
 }
 
 export function daySerial(value: number): Day {

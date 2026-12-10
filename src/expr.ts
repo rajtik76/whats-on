@@ -38,6 +38,10 @@ function easterSerial(year: number): number {
 }
 
 export function easterSunday(year: number): Day {
+  if (!Number.isInteger(year)) {
+    throw new RangeError(`whats-on: easterSunday() needs a whole year, got ${year}`);
+  }
+
   return daySerial(easterSerial(year));
 }
 
@@ -96,7 +100,14 @@ export function isAbsolute(expr: DateExpr): boolean {
     return monthDayOf(expr) === null;
   }
 
-  return "date" in expr && isAbsolute(expr.date);
+  if ("date" in expr) {
+    return isAbsolute(expr.date);
+  }
+  if ("before" in expr) {
+    return isAbsolute(expr.before);
+  }
+
+  return "after" in expr && isAbsolute(expr.after);
 }
 
 export function resolve(expr: DateExpr, year: number): number | null {

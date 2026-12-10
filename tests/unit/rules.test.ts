@@ -461,3 +461,78 @@ it("ends a period at a far-shifted end", () => {
     { id: "x", title: "X", start: "2026-06-01", end: addDays("2025-01-01", 520) },
   ]);
 });
+
+it("finds the end of a period that starts in the year after its anchor", () => {
+  const calendar = fromRules("test", [
+    {
+      id: "monday",
+      title: "Monday",
+      from: { nth: 1, weekday: "mon", after: "12-31" },
+      to: "01-02",
+    },
+    { id: "easter", title: "Easter", from: { easter: 300 }, to: "01-15" },
+  ]);
+
+  expect(calendar.on("2026-06-01")).toEqual([
+    { id: "monday", title: "Monday", start: "2026-01-05", end: "2027-01-02" },
+    { id: "easter", title: "Easter", start: addDays(easterSunday(2025), 300), end: "2027-01-15" },
+  ]);
+});
+
+it("rejects shifts beyond the years 0000 to 9999 and stays quick near the limit", () => {
+  const broken = (on: unknown) => () => fromRules("test", [{ id: "x", title: "X", on } as never]);
+
+  expect(broken({ date: "01-01", days: 1e13 })).toThrow(
+    '"x" shifts on beyond the years 0000 to 9999',
+  );
+  expect(broken({ easter: 3_652_425 })).toThrow("shifts on beyond");
+  expect(broken({ date: { date: "01-01", days: 3_000_000 }, days: 3_000_000 })).toThrow(
+    "shifts on beyond",
+  );
+  expect(broken({ nth: 600_000, weekday: "sun", before: "01-01" })).toThrow("shifts on beyond");
+  expect(() =>
+    fromRules("test", [{ id: "x", title: "X", from: "01-01", to: { date: "01-01", days: 4e6 } }]),
+  ).toThrow("shifts to beyond");
+
+  const far = fromRules("test", [
+    { id: "far", title: "Far", on: { date: "01-01", days: 3_000_000 } },
+  ]);
+  expect(ids(far, addDays("0000-01-01", 3_000_000))).toEqual(["far"]);
+  expect(ids(far, "2026-06-01")).toEqual([]);
+});
+
+it("treats a weekday counted from a one-off date as one-off", () => {
+  const calendar = fromRules("test", [
+    {
+      id: "from-weekday",
+      title: "From weekday",
+      from: { nth: 1, weekday: "mon", after: "2024-01-01" },
+      to: "2024-12-31",
+    },
+    {
+      id: "to-weekday",
+      title: "To weekday",
+      from: "2024-01-01",
+      to: { nth: 1, weekday: "mon", before: { date: "2026-06-09" } },
+    },
+  ]);
+
+  expect(calendar.on("2024-06-01")).toEqual([
+    { id: "from-weekday", title: "From weekday", start: "2024-01-08", end: "2024-12-31" },
+    { id: "to-weekday", title: "To weekday", start: "2024-01-01", end: "2026-06-08" },
+  ]);
+  expect(ids(calendar, "2026-06-08")).toEqual(["to-weekday"]);
+  expect(ids(calendar, "2025-01-08")).toEqual(["to-weekday"]);
+  expect(() =>
+    fromRules("test", [
+      { id: "y", title: "Y", from: "06-01", to: { nth: 1, weekday: "mon", after: "2026-06-01" } },
+    ]),
+  ).toThrow("one-off to, so from must be a one-off date too");
+});
+
+it("refuses a year that is not whole for Easter", () => {
+  expect(() => easterSunday(2026.5)).toThrow(RangeError);
+  expect(() => easterSunday(Number.NaN)).toThrow(RangeError);
+  expect(() => easterSunday(-5)).toThrow(RangeError);
+  expect(easterSunday(0)).toBe("0000-04-09");
+});

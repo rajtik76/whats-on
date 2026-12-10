@@ -1,5 +1,13 @@
-import { serialFrom, serialOf } from "./day.ts";
-import { type DateExpr, type Weekday, WEEKDAYS, isAbsolute, monthDayOf, resolve } from "./expr.ts";
+import { SUPPORTED_DAYS, serialFrom, serialOf } from "./day.ts";
+import {
+  type DateExpr,
+  type Weekday,
+  WEEKDAYS,
+  isAbsolute,
+  monthDayOf,
+  reach,
+  resolve,
+} from "./expr.ts";
 import type { Rule } from "./rules.ts";
 
 type Fields = Record<string, unknown>;
@@ -91,6 +99,13 @@ function checkExpr(rule: Fields, expr: unknown, field: string): void {
   }
 }
 
+function checkTopExpr(rule: Fields, expr: unknown, field: string): void {
+  checkExpr(rule, expr, field);
+  if (reach(expr as DateExpr) > SUPPORTED_DAYS) {
+    fail(rule, `shifts ${field} beyond the years 0000 to 9999`);
+  }
+}
+
 export function checkRule(value: unknown): asserts value is Rule {
   if (typeof value !== "object" || value === null) {
     throw new TypeError("whats-on: a rule must be an object");
@@ -114,10 +129,10 @@ export function checkRule(value: unknown): asserts value is Rule {
     fail(rule, "has both on and from/to");
   }
   if ("on" in rule) {
-    checkExpr(rule, rule.on, "on");
+    checkTopExpr(rule, rule.on, "on");
   } else if ("from" in rule && "to" in rule) {
-    checkExpr(rule, rule.from, "from");
-    checkExpr(rule, rule.to, "to");
+    checkTopExpr(rule, rule.from, "from");
+    checkTopExpr(rule, rule.to, "to");
     checkOneOffEnd(rule, rule.from as DateExpr, rule.to as DateExpr);
   } else {
     fail(rule, "needs either on, or from and to");
