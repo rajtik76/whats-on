@@ -67,6 +67,15 @@ export function addDays(day: Day, days: number): Day {
   return daySerial(serial(day) + days);
 }
 
+export function rangeOf(from: Day, to: Day): [first: number, last: number] {
+  const [first, last] = [serial(from), serial(to)];
+  if (last < first) {
+    throw new RangeError(`whats-on: between() needs ${from} on or before ${to}`);
+  }
+
+  return [first, last];
+}
+
 export function daysBetween(from: Day, to: Day): number {
   return serial(to) - serial(from);
 }

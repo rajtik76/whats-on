@@ -1,5 +1,5 @@
-import type { Calendar, Entry } from "./calendar.ts";
-import { type Day, daySerial, isSupported, serial, yearOf } from "./day.ts";
+import { type Calendar, type Entry, byStart } from "./calendar.ts";
+import { type Day, daySerial, isSupported, rangeOf, serial, yearOf } from "./day.ts";
 import { type DateExpr, isAbsolute, resolve } from "./expr.ts";
 import { checkRule } from "./validate.ts";
 
@@ -29,8 +29,8 @@ const MAX_SPAN = 365;
 // Validation keeps an expression within 366 days of its own year, so it can land two calendar
 // years from its anchor (12-31 + 366 days). A period then runs up to a year past its start,
 // so the anchor of a start, and of the end found from that start, is at most three years away.
-function yearsAround(year: number): number[] {
-  return [year - 3, year - 2, year - 1, year, year + 1, year + 2, year + 3];
+function yearsAround(first: number, last = first): number[] {
+  return Array.from({ length: last - first + 7 }, (_, index) => first - 3 + index);
 }
 
 function appliesIn(rule: Rule, year: number): boolean {
@@ -58,17 +58,17 @@ function span(rule: Rule, year: number): Span | null {
 }
 
 // A rule anchored in one year can land in another (an interval over New Year, the Sunday
-// before 2 January, a shift by days), so the day is looked up in the years around it.
+// before 2 January, a shift by days), so the range is looked up in the years around it.
 // One-off dates resolve the same from every anchor; the map keeps each start once.
 // Occurrences reaching past 0000-01-01 or 9999-12-31 cannot be written as days and are left out.
-function spansAround(rule: Rule, today: number, year: number): Span[] {
+function spansIn(rule: Rule, first: number, last: number): Span[] {
   const spans = new Map<number, Span>();
-  for (const anchor of yearsAround(year)) {
+  for (const anchor of yearsAround(yearOf(first), yearOf(last))) {
     const found = span(rule, anchor);
     if (
       found !== null &&
-      found[0] <= today &&
-      today <= found[1] &&
+      found[0] <= last &&
+      first <= found[1] &&
       isSupported(found[0]) &&
       isSupported(found[1]) &&
       appliesIn(rule, yearOf(found[0]))
@@ -77,7 +77,7 @@ function spansAround(rule: Rule, today: number, year: number): Span[] {
     }
   }
 
-  return [...spans.values()];
+  return [...spans.values()].sort((one, other) => one[0] - other[0]);
 }
 
 function entry<D>(rule: Rule<D>, [start, end]: Span): Entry<D> {
@@ -98,15 +98,18 @@ export function fromRules<D = unknown>(id: string, rules: readonly Rule<D>[]): C
   rules.forEach(checkRule);
   const list = rules.map(snapshot);
 
+  const entriesIn = (first: number, last: number) =>
+    list.flatMap((rule) => spansIn(rule, first, last).map((found) => entry(rule, found)));
+
   return {
     id,
     on(day: Day): Entry<D>[] {
       const today = serial(day);
-      const year = Number(day.slice(0, 4));
 
-      return list.flatMap((rule) =>
-        spansAround(rule, today, year).map((found) => entry(rule, found)),
-      );
+      return entriesIn(today, today);
+    },
+    between(from: Day, to: Day): Entry<D>[] {
+      return byStart(entriesIn(...rangeOf(from, to)));
     },
   };
 }

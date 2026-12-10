@@ -1,8 +1,8 @@
-import type { Calendar, Entry } from "../calendar.ts";
-import { type Day, serial } from "../day.ts";
+import { type Calendar, type Entry, byStart } from "../calendar.ts";
+import { type Day, rangeOf, serial } from "../day.ts";
 import { isTimeZone } from "../zone.ts";
 import { componentsNamed, parseComponents } from "./components.ts";
-import { type IcsData, entriesOn, eventOf } from "./events.ts";
+import { type IcsData, entriesIn, eventOf } from "./events.ts";
 import { unfold } from "./lines.ts";
 import { dateIn } from "./time.ts";
 
@@ -25,13 +25,18 @@ export function fromIcs(id: string, text: string, options: IcsOptions = {}): Cal
     }
   }
   const live = events.filter((event) => !event.cancelled);
+  const entriesBetween = (first: number, last: number) =>
+    live.flatMap((event) => entriesIn(event, first, last, options.timeZone));
 
   return {
     id,
     on(day: Day): Entry<IcsData>[] {
       const today = serial(day);
 
-      return live.flatMap((event) => entriesOn(event, today, options.timeZone));
+      return entriesBetween(today, today);
+    },
+    between(from: Day, to: Day): Entry<IcsData>[] {
+      return byStart(entriesBetween(...rangeOf(from, to)));
     },
   };
 }

@@ -155,12 +155,17 @@ function entryAt(event: IcsEvent, date: number, timeZone: string | undefined): E
   };
 }
 
-// An occurrence that covers `today` starts at most its own length before it; reading it in
+// An occurrence that reaches `first` starts at most its own length before it; reading it in
 // another time zone moves it by a day at most either way.
-export function entriesOn(event: IcsEvent, today: number, timeZone: string | undefined) {
+export function entriesIn(
+  event: IcsEvent,
+  first: number,
+  last: number,
+  timeZone: string | undefined,
+) {
   const span = event.days ?? Math.ceil(event.ms / MS_PER_DAY) + 1;
 
-  return startsBetween(event, today - span - 1, today + 1)
+  return startsBetween(event, first - span - 1, last + 1)
     .map((date) => entryAt(event, date, timeZone))
-    .filter((entry) => entry.start <= daySerial(today) && daySerial(today) <= entry.end);
+    .filter((entry) => entry.start <= daySerial(last) && daySerial(first) <= entry.end);
 }
