@@ -81,6 +81,7 @@ function formatFor(timeZone: string | undefined): Intl.DateTimeFormat {
   if (format === undefined) {
     format = new Intl.DateTimeFormat("en-US", {
       timeZone,
+      era: "short",
       year: "numeric",
       month: "2-digit",
       day: "2-digit",
@@ -91,12 +92,15 @@ function formatFor(timeZone: string | undefined): Intl.DateTimeFormat {
   return format;
 }
 
+// Intl counts years before 1 AD by era (1 BC, 2 BC); the astronomical year is 1 - that.
 export function toDay(moment: Date | number, timeZone?: string): Day {
   const parts = Object.fromEntries(
     formatFor(timeZone)
       .formatToParts(moment)
       .map((part) => [part.type, part.value]),
   );
+  const eraYear = Number(parts.year);
+  const year = parts.era === "BC" ? 1 - eraYear : eraYear;
 
-  return `${parts.year!.padStart(4, "0")}-${parts.month}-${parts.day}`;
+  return daySerial(serialFrom(year, Number(parts.month), Number(parts.day))!);
 }

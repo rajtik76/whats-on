@@ -61,3 +61,12 @@ it("pads years below 1000 and rejects a bad zone or moment", () => {
   expect(() => toDay(Date.UTC(2026, 0, 1), "Mars/Olympus")).toThrow(RangeError);
   expect(() => toDay(new Date("not a date"), "UTC")).toThrow(RangeError);
 });
+
+it("reads years before 1 AD by era and keeps to the years 0000 to 9999", () => {
+  const yearZero = new Date(0).setUTCFullYear(0, 0, 1);
+
+  expect(toDay(yearZero, "UTC")).toBe("0000-01-01");
+  expect(() => toDay(Date.UTC(-5, 5, 5), "UTC")).toThrow(RangeError);
+  expect(() => toDay(new Date(0).setUTCFullYear(10000, 0, 1), "UTC")).toThrow(RangeError);
+  expect(toDay(new Date(0).setUTCFullYear(9999, 11, 31), "UTC")).toBe("9999-12-31");
+});
