@@ -104,7 +104,7 @@ Helpers for day arithmetic:
 | `isDay(value)`          | `true` for an existing `YYYY-MM-DD` day     |
 | `easterSunday(year)`    | Easter Sunday (Gregorian) as a day          |
 
-Days run from `0000-01-01` to `9999-12-31`. A malformed or impossible day such as `2026-02-30` throws a `TypeError`; stepping past either end with `addDays` throws a `RangeError`.
+Days run from `0000-01-01` to `9999-12-31`. A malformed or impossible day such as `2026-02-30` throws a `TypeError`; stepping past either end with `addDays`, or a moment outside them in `toDay`, throws a `RangeError`.
 
 ## Calendars
 
