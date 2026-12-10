@@ -173,12 +173,17 @@ const ALL_MONTHS = Array.from({ length: 12 }, (_, index) => index + 1);
 
 // BYMONTH or BYMONTHDAY spread a yearly rule over months; a BYDAY alone counts within the year.
 function yearDays(rule: Recurrence, year: number, start: number): number[] {
-  const months = rule.byMonth ?? (rule.byMonthDay === null ? null : ALL_MONTHS);
+  const numbered = rule.byDay?.some(({ nth }) => nth !== null) ?? false;
+  const months = rule.byMonth ?? (rule.byMonthDay === null || numbered ? null : ALL_MONTHS);
   if (months !== null) {
     return months.flatMap((month) => monthDays(rule, year, month, start));
   }
   if (rule.byDay !== null) {
-    return byDayIn(serialFrom(year, 1, 1)!, serialFrom(year, 12, 31)!, rule.byDay);
+    const days = byDayIn(serialFrom(year, 1, 1)!, serialFrom(year, 12, 31)!, rule.byDay);
+
+    return rule.byMonthDay === null
+      ? days
+      : days.filter((day) => matchesMonthDay(day, rule.byMonthDay!));
   }
 
   return monthDays(rule, year, monthOf(start), start);
