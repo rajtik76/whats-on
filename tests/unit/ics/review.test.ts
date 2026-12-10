@@ -99,3 +99,100 @@ it("leaves out occurrences beyond 9999-12-31 or before 0000-01-01 instead of fai
     ),
   ).toStrictEqual([]);
 });
+
+it("adds DURATION days on the wall clock and its time exactly, as RFC 5545 says", () => {
+  const prague = (...lines: string[]) =>
+    fromIcs("t", ics(...lines), { timeZone: "Europe/Prague" }).between!(
+      "2026-03-27",
+      "2026-04-01",
+    ).map((entry) => `${entry.start}..${entry.end}`);
+
+  expect(prague("DTSTART;TZID=Europe/Prague:20260329T000000", "DURATION:P1D")).toStrictEqual([
+    "2026-03-29..2026-03-29",
+  ]);
+  expect(
+    prague(
+      "DTSTART;TZID=Europe/Prague:20260328T000000",
+      "DURATION:P1D",
+      "RRULE:FREQ=DAILY;COUNT=3",
+    ),
+  ).toStrictEqual(["2026-03-28..2026-03-28", "2026-03-29..2026-03-29", "2026-03-30..2026-03-30"]);
+  expect(prague("DTSTART;TZID=Europe/Prague:20260329T000000", "DURATION:PT24H")).toStrictEqual([
+    "2026-03-29..2026-03-30",
+  ]);
+  expect(prague("DTSTART;TZID=Europe/Prague:20260328T220000", "DURATION:P1DT3H")).toStrictEqual([
+    "2026-03-28..2026-03-30",
+  ]);
+});
+
+it("keeps the exact length of DTEND for every occurrence, as RFC 5545 says", () => {
+  const series = fromIcs(
+    "t",
+    ics(
+      "DTSTART;TZID=Europe/Prague:20260328T000000",
+      "DTEND;TZID=Europe/Prague:20260329T000000",
+      "RRULE:FREQ=DAILY;COUNT=3",
+    ),
+    { timeZone: "Europe/Prague" },
+  );
+
+  expect(
+    series.between!("2026-03-27", "2026-04-01").map((entry) => `${entry.start}..${entry.end}`),
+  ).toStrictEqual(["2026-03-28..2026-03-28", "2026-03-29..2026-03-30", "2026-03-30..2026-03-30"]);
+});
+
+it("removes only the excluded or replaced start, not the whole day", () => {
+  const titles = (...more: string[]) => {
+    const lines = [
+      "BEGIN:VCALENDAR",
+      "BEGIN:VEVENT",
+      "UID:s",
+      "SUMMARY:Series",
+      "DTSTART;TZID=Europe/Prague:20260301T100000",
+      "RRULE:FREQ=DAILY;COUNT=5",
+      "RDATE;TZID=Europe/Prague:20260302T150000",
+      ...more,
+      "END:VCALENDAR",
+    ];
+    const calendar = fromIcs("t", lines.join("\r\n"), { timeZone: "Europe/Prague" });
+
+    return calendar.on("2026-03-02").map((entry) => entry.title);
+  };
+
+  expect(titles("EXDATE;TZID=Europe/Prague:20260302T100000", "END:VEVENT")).toStrictEqual([
+    "Series",
+  ]);
+  expect(titles("EXDATE;VALUE=DATE:20260302", "END:VEVENT")).toStrictEqual([]);
+  expect(titles("EXDATE:20260302T090000Z", "END:VEVENT")).toStrictEqual(["Series"]);
+  expect(
+    titles(
+      "END:VEVENT",
+      "BEGIN:VEVENT",
+      "UID:s",
+      "SUMMARY:Moved",
+      "RECURRENCE-ID;TZID=Europe/Prague:20260302T150000",
+      "DTSTART;TZID=Europe/Prague:20260302T170000",
+      "END:VEVENT",
+    ),
+  ).toStrictEqual(["Series", "Moved"]);
+});
+
+it("excludes by day when a floating series meets a UTC EXDATE", () => {
+  const floating = fromIcs(
+    "t",
+    ics("DTSTART:20260301T100000", "RRULE:FREQ=DAILY;COUNT=3", "EXDATE:20260302T090000Z"),
+  );
+
+  expect(floating.on("2026-03-02")).toStrictEqual([]);
+  expect(floating.on("2026-03-03")).toHaveLength(1);
+});
+
+it("counts a numbered BYDAY within the year when a yearly rule has BYMONTHDAY but no BYMONTH", () => {
+  expect(
+    starts(
+      ["DTSTART;VALUE=DATE:20260101", "RRULE:FREQ=YEARLY;BYDAY=1MO;BYMONTHDAY=1,2,3,4,5,6,7"],
+      "2026-01-01",
+      "2027-12-31",
+    ),
+  ).toStrictEqual(["2026-01-01", "2026-01-05", "2027-01-04"]);
+});
