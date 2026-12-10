@@ -7,11 +7,10 @@ export interface WallClock {
   second: number;
 }
 
-const formats = new Map<string, Intl.DateTimeFormat>();
+const formats = new Map<string | undefined, Intl.DateTimeFormat>();
 
 function formatFor(timeZone: string | undefined): Intl.DateTimeFormat {
-  const key = timeZone ?? "";
-  let format = formats.get(key);
+  let format = formats.get(timeZone);
   if (format === undefined) {
     format = new Intl.DateTimeFormat("en-US", {
       timeZone,
@@ -24,7 +23,7 @@ function formatFor(timeZone: string | undefined): Intl.DateTimeFormat {
       second: "2-digit",
       hourCycle: "h23",
     });
-    formats.set(key, format);
+    formats.set(timeZone, format);
   }
 
   return format;
