@@ -1,4 +1,4 @@
-import { type Day, serial } from "./day.ts";
+import { type Day, addDays, daysBetween, serial } from "./day.ts";
 
 export interface Entry<D = unknown> {
   id: string;
@@ -20,6 +20,7 @@ export interface Calendar<D = unknown> {
 
 export interface CalendarHub<D = unknown> extends Calendar<D> {
   on(day: Day): Occurrence<D>[];
+  between(from: Day, to: Day): Occurrence<D>[];
   readonly calendars: readonly Calendar<D>[];
 }
 
@@ -38,15 +39,36 @@ export function createCalendar<D = unknown>(
   }
   const list = [...calendars];
 
-  return {
-    id: options.id ?? "whats-on",
-    calendars: list,
-    on(day: Day): Occurrence<D>[] {
-      serial(day);
+  function on(day: Day): Occurrence<D>[] {
+    serial(day);
 
-      return list.flatMap((calendar) =>
-        calendar.on(day).map((entry) => ({ ...entry, calendar: entry.calendar ?? calendar.id })),
-      );
-    },
-  };
+    return list.flatMap((calendar) =>
+      calendar.on(day).map((entry) => ({ ...entry, calendar: entry.calendar ?? calendar.id })),
+    );
+  }
+
+  function between(from: Day, to: Day): Occurrence<D>[] {
+    const length = daysBetween(from, to);
+    if (length < 0) {
+      throw new RangeError(`whats-on: between() needs ${from} on or before ${to}`);
+    }
+    const found = new Map<string, Occurrence<D>>();
+    for (let offset = 0; offset <= length; offset += 1) {
+      for (const occurrence of on(addDays(from, offset))) {
+        const key = JSON.stringify([
+          occurrence.calendar,
+          occurrence.id,
+          occurrence.start,
+          occurrence.end,
+        ]);
+        if (!found.has(key)) {
+          found.set(key, occurrence);
+        }
+      }
+    }
+
+    return [...found.values()].sort((a, b) => a.start.localeCompare(b.start));
+  }
+
+  return { id: options.id ?? "whats-on", calendars: list, on, between };
 }
