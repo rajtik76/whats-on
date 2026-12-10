@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { type Day, daysBetween, easterSunday, fromRules } from "../src/index.ts";
+import { type Day, daysBetween, easterSunday, fromRules } from "../../src/index.ts";
 
 const ids = (calendar: { on(day: Day): { id: string }[] }, day: Day) =>
   calendar.on(day).map((entry) => entry.id);
@@ -9,6 +9,10 @@ it("finds Easter Sunday by the Gregorian computus", () => {
   expect(easterSunday(2027)).toBe("2027-03-28");
   expect(easterSunday(2038)).toBe("2038-04-25");
   expect(easterSunday(2285)).toBe("2285-03-22");
+  expect(easterSunday(1818)).toBe("1818-03-22");
+  expect(easterSunday(1943)).toBe("1943-04-25");
+  expect(easterSunday(2008)).toBe("2008-03-23");
+  expect(easterSunday(2019)).toBe("2019-04-21");
 });
 
 it("matches a fixed date every year and a full date once", () => {
@@ -171,14 +175,12 @@ it("skips intervals and anchors missing in a year", () => {
     { id: "leap-start", title: "A", from: "02-29", to: "03-05" },
     { id: "leap-end", title: "B", from: "02-20", to: "02-29" },
     { id: "leap-anchor", title: "C", on: { nth: 1, weekday: "sun", after: "02-29" } },
-    { id: "backwards", title: "D", from: "2026-12-24", to: "2026-12-01" },
   ]);
 
   expect(ids(calendar, "2025-03-01")).toEqual([]);
   expect(ids(calendar, "2025-02-25")).toEqual([]);
   expect(ids(calendar, "2024-02-25")).toEqual(["leap-end"]);
   expect(ids(calendar, "2024-03-03")).toEqual(["leap-start", "leap-anchor"]);
-  expect(ids(calendar, "2026-12-10")).toEqual([]);
 });
 
 it("names the broken rule", () => {
@@ -214,10 +216,113 @@ it("names the broken rule", () => {
   expect(weekday({ month: 0 })).toThrow("on.month from 1 to 12");
   expect(weekday({ month: 5, nth: -6 })).toThrow("beyond the 5 weeks");
   expect(weekday({ before: "12-25", nth: -1 })).toThrow("1 or more with before or after");
-  expect(weekday({ nth: 2 })).toThrow("needs month, before or after in on");
+  expect(weekday({ nth: 2 })).toThrow("needs exactly one of month, before or after in on");
+  expect(weekday({ month: 5, before: "12-25" })).toThrow("exactly one of month, before or after");
+  expect(weekday({ before: "12-25", after: "12-01" })).toThrow(
+    "exactly one of month, before or after",
+  );
+  expect(broken({ id: "o", title: "O", on: "01-01", from: "05-01", to: "05-02" })).toThrow(
+    '"o" has both on and from/to',
+  );
+  expect(broken({ id: "p", title: "P", on: "01-01", since: 2027, until: 2026 })).toThrow(
+    '"p" has since after until',
+  );
+  expect(broken({ id: "q", title: "Q", from: "2026-12-24", to: "2026-12-01" })).toThrow(
+    '"q" ends before it starts',
+  );
   expect(weekday({ nth: 1.5, month: 5 })).toThrow("on.nth");
   expect(weekday({ after: { easter: "x" } })).toThrow("on.after.easter");
   expect(() =>
     fromRules("test", [{ id: "ok", title: "OK", on: { nth: -5, weekday: "sun", month: 5 } }]),
   ).not.toThrow();
+});
+
+it("ends an interval on the first `to` on or after `from`, within a year", () => {
+  const calendar = fromRules("test", [
+    { id: "winter", title: "Winter", from: "12-01", to: "02-29" },
+  ]);
+  const february = fromRules("test", [{ id: "feb", title: "Feb", from: "02-01", to: "02-29" }]);
+
+  expect(calendar.on("2024-01-15")).toEqual([
+    { id: "winter", title: "Winter", start: "2023-12-01", end: "2024-02-29" },
+  ]);
+  expect(calendar.on("2025-01-15")).toEqual([]);
+  expect(february.on("2027-06-01")).toEqual([]);
+  expect(february.on("2028-02-15")).toEqual([
+    { id: "feb", title: "Feb", start: "2028-02-01", end: "2028-02-29" },
+  ]);
+});
+
+it("covers a whole year without doubling a day", () => {
+  const calendar = fromRules("test", [
+    { id: "year", title: "Year", from: "01-01", to: "12-31" },
+    { id: "rolling", title: "Rolling", from: "12-31", to: "12-30" },
+  ]);
+
+  expect(calendar.on("2026-07-01")).toEqual([
+    { id: "year", title: "Year", start: "2026-01-01", end: "2026-12-31" },
+    { id: "rolling", title: "Rolling", start: "2025-12-31", end: "2026-12-30" },
+  ]);
+  expect(calendar.on("2026-12-31")).toEqual([
+    { id: "year", title: "Year", start: "2026-01-01", end: "2026-12-31" },
+    { id: "rolling", title: "Rolling", start: "2026-12-31", end: "2027-12-30" },
+  ]);
+});
+
+it("reports both occurrences of a movable interval that overlaps its next one", () => {
+  const calendar = fromRules("test", [{ id: "x", title: "X", from: { easter: 0 }, to: "04-10" }]);
+
+  expect(calendar.on("2038-04-25")).toEqual([
+    { id: "x", title: "X", start: "2038-04-25", end: "2039-04-10" },
+  ]);
+  expect(calendar.on("2039-04-10")).toEqual([
+    { id: "x", title: "X", start: "2038-04-25", end: "2039-04-10" },
+    { id: "x", title: "X", start: "2039-04-10", end: "2039-04-10" },
+  ]);
+});
+
+it("limits an interval over New Year by the year it starts in", () => {
+  const until = fromRules("test", [
+    { id: "x", title: "X", from: "12-20", to: "01-04", until: 2026 },
+  ]);
+  const since = fromRules("test", [
+    { id: "x", title: "X", from: "12-20", to: "01-04", since: 2027 },
+  ]);
+
+  expect(ids(until, "2027-01-02")).toEqual(["x"]);
+  expect(ids(until, "2027-12-25")).toEqual([]);
+  expect(ids(since, "2027-01-02")).toEqual([]);
+  expect(ids(since, "2027-12-25")).toEqual(["x"]);
+});
+
+it("runs a full-date interval over New Year once", () => {
+  const calendar = fromRules("test", [
+    { id: "x", title: "X", from: "2026-12-20", to: "2027-01-10" },
+  ]);
+
+  expect(calendar.on("2027-01-10")).toEqual([
+    { id: "x", title: "X", start: "2026-12-20", end: "2027-01-10" },
+  ]);
+  expect(ids(calendar, "2027-12-25")).toEqual([]);
+  expect(ids(calendar, "2025-12-25")).toEqual([]);
+});
+
+it("leaves out occurrences reaching past the first or last supported day", () => {
+  const calendar = fromRules("test", [
+    { id: "new-year", title: "New Year", on: "01-01" },
+    { id: "eve", title: "Eve", on: "12-31" },
+    { id: "easter", title: "Easter", on: { easter: 0 } },
+    { id: "break", title: "Break", from: "12-20", to: "01-04" },
+  ]);
+
+  expect(ids(calendar, "0000-01-01")).toEqual(["new-year"]);
+  expect(ids(calendar, "0000-01-05")).toEqual([]);
+  expect(ids(calendar, "0000-12-20")).toEqual(["break"]);
+  expect(ids(calendar, "9999-12-19")).toEqual([]);
+  expect(ids(calendar, "9999-12-31")).toEqual(["eve"]);
+  expect(ids(calendar, "9999-03-28")).toEqual(["easter"]);
+});
+
+it("rejects a malformed day", () => {
+  expect(() => fromRules("test", []).on("2026-1-1")).toThrow(TypeError);
 });

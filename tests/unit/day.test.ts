@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { addDays, dayOfWeek, daysBetween, isDay, toDay } from "../src/index.ts";
+import { addDays, dayOfWeek, daysBetween, isDay, toDay } from "../../src/index.ts";
 
 it("moves across months, years and leap days", () => {
   expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
@@ -41,4 +41,23 @@ it("falls back to the runtime time zone", () => {
   const moment = Date.UTC(2026, 11, 24, 12);
 
   expect(toDay(moment)).toBe(toDay(moment, zone));
+});
+
+it("handles the years 0000 to 0099", () => {
+  expect(isDay("0050-06-01")).toBe(true);
+  expect(isDay("0000-02-29")).toBe(true);
+  expect(addDays("0099-12-31", 1)).toBe("0100-01-01");
+  expect(dayOfWeek("0001-01-01")).toBe(1);
+});
+
+it("refuses to step outside the years 0000 to 9999", () => {
+  expect(isDay("9999-12-31")).toBe(true);
+  expect(() => addDays("9999-12-31", 1)).toThrow(RangeError);
+  expect(() => addDays("0000-01-01", -1)).toThrow(RangeError);
+});
+
+it("pads years below 1000 and rejects a bad zone or moment", () => {
+  expect(toDay(Date.UTC(999, 5, 1, 12), "UTC")).toBe("0999-06-01");
+  expect(() => toDay(Date.UTC(2026, 0, 1), "Mars/Olympus")).toThrow(RangeError);
+  expect(() => toDay(new Date("not a date"), "UTC")).toThrow(RangeError);
 });

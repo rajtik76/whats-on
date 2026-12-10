@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { type Calendar, createCalendar, dayOfWeek, fromRules } from "../src/index.ts";
+import { type Calendar, createCalendar, dayOfWeek, fromRules } from "../../src/index.ts";
 
 const decor = fromRules("decor", [
   { id: "christmas", title: "Stromeček", from: "12-24", to: "01-05" },
