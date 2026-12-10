@@ -1,0 +1,51 @@
+name: Release
+
+# Publishes @rajtik76/whats-on to npm when a GitHub Release is published, through npm trusted
+# publishing (OIDC), without an npm token. The package's Trusted Publisher on npmjs.com:
+# GitHub Actions, rajtik76/whats-on, workflow release.yml, no environment, Allow npm publish.
+# A version already on npm is skipped, so a run can be repeated safely.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Validate packaging without publishing
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: release-npm
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: 24
+          registry-url: "https://registry.npmjs.org"
+          package-manager-cache: false
+      - name: Install the npm version the package pins
+        run: npm install -g npm@12.2.3
+      - run: npm ci
+      - name: Check the release tag matches the package version
+        if: github.event_name == 'release'
+        run: test "v$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
+      - name: Publish to npm unless this version is already there
+        run: |
+          name=$(node -p 'require("./package.json").name')
+          version=$(node -p 'require("./package.json").version')
+          if npm view "$name@$version" version >/dev/null 2>&1; then
+            echo "$name@$version is already on npm"
+            exit 0
+          fi
+          npm publish ${DRY_RUN:+--dry-run}
+        env:
+          DRY_RUN: ${{ inputs.dry_run && 'true' || '' }}
