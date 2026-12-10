@@ -122,7 +122,7 @@ interface Entry<D = unknown> {
 
 `createCalendar(calendars, { id? })` asks each calendar in turn and adds `calendar`, the id of the calendar each entry came from. The result is a calendar itself, so calendars nest.
 
-There are three ways to make one.
+There are four ways to make one: rules, an ICS file, your own function, or an adapter to data someone else keeps.
 
 ### A range of days
 
@@ -174,6 +174,27 @@ A rule has `id`, `title`, optional `data`, and either `on` for a single day or `
 | `{ nth: 4, weekday: "sun", before: "12-25", days: 1 }` | the day after the 1st Advent Sunday           |
 
 Every object expression takes an optional `days` to shift the result; `{ date: ... }` wraps a plain date so it can be shifted too. All shifts in an expression together may move it by a year at most. Weekdays are `sun`, `mon`, `tue`, `wed`, `thu`, `fri`, `sat`. `before` and `after` never count the date itself and take any expression. A day that does not exist in a given year (29 February, a 5th Monday) simply has no entry that year. Occurrences reaching past `0000-01-01` or `9999-12-31` are left out.
+
+### ICS files
+
+`@rajtik76/whats-on/ics` turns the text of an `.ics` file, such as a Google, Apple or Outlook calendar export or feed, into a calendar. Fetching the file is up to you.
+
+```js
+import { createCalendar } from "@rajtik76/whats-on";
+import { fromIcs } from "@rajtik76/whats-on/ics";
+
+const text = await (await fetch("/calendars/family.ics")).text();
+const cal = createCalendar([fromIcs("family", text, { timeZone: "Europe/Prague" })]);
+
+cal.on("2026-12-14");
+// [{ id: "swimming@family", calendar: "family", title: "Swimming lessons",
+//    start: "2026-12-14", end: "2026-12-14",
+//    data: { uid: "swimming@family", allDay: false, location: "Aquapark, Plzeň" } }]
+```
+
+Each event becomes an entry: `id` is its UID, `title` its SUMMARY, and `data` holds `uid`, `allDay` and, when present, `description`, `location`, `url` and `categories`. All-day events keep their dates. Timed events land on the days they cover in `timeZone`, or in their own zone when none is given; UTC times then use the runtime's zone. A Windows zone name, as Outlook writes it, is read as local time.
+
+Supported: all-day and timed events, `DTEND` or `DURATION`, `RRULE` with `FREQ` `DAILY`, `WEEKLY`, `MONTHLY` or `YEARLY` and `INTERVAL`, `COUNT`, `UNTIL`, `BYDAY` (numbered too, like `2TU` or `-1SU`), `BYMONTHDAY`, `BYMONTH` and `WKST`, then `RDATE`, `EXDATE`, moved or cancelled occurrences (`RECURRENCE-ID`) and `STATUS:CANCELLED`. Anything else in an `RRULE`, such as `BYSETPOS`, `BYWEEKNO` or an hourly rule, throws a `TypeError` naming the event rather than giving wrong days.
 
 ### Your own function
 
