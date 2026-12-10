@@ -208,6 +208,8 @@ const weekend = {
 };
 ```
 
+`between()` on a combined calendar asks a calendar like this one day by day. A calendar can also have its own `between(from, to)`, returning every occurrence touching the range once, sorted by start; `createCalendar` then uses that instead. Rules and ICS calendars have one, so a year of them takes well under a millisecond.
+
 ### Adapters to existing data
 
 Data others already maintain is a few lines away. Install the package you need next to `whats-on`.
