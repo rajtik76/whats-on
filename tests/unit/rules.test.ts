@@ -230,6 +230,20 @@ it("names the broken rule", () => {
   expect(broken({ id: "q", title: "Q", from: "2026-12-24", to: "2026-12-01" })).toThrow(
     '"q" ends before it starts',
   );
+  expect(
+    broken({ id: "r", title: "R", from: { date: "2026-12-24", days: 10 }, to: "2027-01-02" }),
+  ).toThrow('"r" ends before it starts');
+  expect(broken({ id: "s", title: "S", from: "12-01", to: "2027-06-30" })).toThrow(
+    '"s" has a one-off to, so from must be a one-off date too',
+  );
+  expect(broken({ id: "t", title: "T", on: { easter: 0, days: 0.5 } })).toThrow("on.days");
+  expect(broken({ id: "u", title: "U", on: {} })).toThrow(
+    "needs exactly one of date, easter or weekday in on",
+  );
+  expect(broken({ id: "v", title: "V", on: { easter: 0, date: "01-01" } })).toThrow(
+    "needs exactly one of date, easter or weekday in on",
+  );
+  expect(broken({ id: "w", title: "W", on: { date: "13-01" } })).toThrow('on.date "13-01"');
   expect(weekday({ nth: 1.5, month: 5 })).toThrow("on.nth");
   expect(weekday({ after: { easter: "x" } })).toThrow("on.after.easter");
   expect(() =>
@@ -325,4 +339,92 @@ it("leaves out occurrences reaching past the first or last supported day", () =>
 
 it("rejects a malformed day", () => {
   expect(() => fromRules("test", []).on("2026-1-1")).toThrow(TypeError);
+});
+
+it("shifts any expression by days", () => {
+  const calendar = fromRules("test", [
+    { id: "feb-end", title: "Last day of February", on: { date: "03-01", days: -1 } },
+    {
+      id: "after-advent-1",
+      title: "Day after the 1st Advent Sunday",
+      on: { nth: 4, weekday: "sun", before: "12-25", days: 1 },
+    },
+    {
+      id: "eve-of-mothers-day",
+      title: "Eve of Mother's Day",
+      on: { nth: 2, weekday: "sun", month: 5, days: -1 },
+    },
+    { id: "easter-monday", title: "Easter Monday", on: { easter: 0, days: 1 } },
+    { id: "st-stephen", title: "St Stephen", on: { date: { date: "12-24", days: 1 }, days: 1 } },
+    { id: "new-year", title: "New Year", on: { date: "12-31", days: 1 } },
+  ]);
+
+  expect(ids(calendar, "2027-02-28")).toEqual(["feb-end"]);
+  expect(ids(calendar, "2028-02-28")).toEqual([]);
+  expect(ids(calendar, "2028-02-29")).toEqual(["feb-end"]);
+  expect(ids(calendar, "2026-11-30")).toEqual(["after-advent-1"]);
+  expect(ids(calendar, "2026-05-09")).toEqual(["eve-of-mothers-day"]);
+  expect(ids(calendar, "2026-04-06")).toEqual(["easter-monday"]);
+  expect(ids(calendar, "2026-12-26")).toEqual(["st-stephen"]);
+  expect(ids(calendar, "2027-01-01")).toEqual(["new-year"]);
+  expect(ids(calendar, "2026-12-31")).toEqual([]);
+});
+
+it("builds an interval from shifted ends", () => {
+  const calendar = fromRules("test", [
+    {
+      id: "advent-week-2",
+      title: "Second week of Advent",
+      from: { nth: 3, weekday: "sun", before: "12-25" },
+      to: { nth: 3, weekday: "sun", before: "12-25", days: 6 },
+    },
+  ]);
+
+  expect(calendar.on("2026-12-06")).toEqual([
+    { id: "advent-week-2", title: "Second week of Advent", start: "2026-12-06", end: "2026-12-12" },
+  ]);
+  expect(ids(calendar, "2026-12-13")).toEqual([]);
+});
+
+it("keeps a one-off interval of any length", () => {
+  const calendar = fromRules("test", [
+    { id: "project", title: "Project", from: "2026-01-01", to: "2027-06-30" },
+    { id: "decade", title: "Decade", from: "2020-01-01", to: "2030-12-31" },
+    { id: "shifted", title: "Shifted", from: { date: "2026-01-01", days: 10 }, to: "2028-01-01" },
+  ]);
+  const project = { id: "project", title: "Project", start: "2026-01-01", end: "2027-06-30" };
+
+  expect(calendar.on("2026-01-01")).toEqual([
+    project,
+    { id: "decade", title: "Decade", start: "2020-01-01", end: "2030-12-31" },
+  ]);
+  expect(calendar.on("2027-06-30")[0]).toEqual(project);
+  expect(ids(calendar, "2025-12-31")).toEqual(["decade"]);
+  expect(ids(calendar, "2027-07-01")).toEqual(["decade", "shifted"]);
+  expect(ids(calendar, "2026-01-10")).toEqual(["project", "decade"]);
+  expect(ids(calendar, "2026-01-11")).toEqual(["project", "decade", "shifted"]);
+  expect(ids(calendar, "2031-01-01")).toEqual([]);
+});
+
+it("runs a one-off start to the next yearly end", () => {
+  const calendar = fromRules("test", [{ id: "x", title: "X", from: "2026-03-01", to: "06-30" }]);
+
+  expect(calendar.on("2026-06-30")).toEqual([
+    { id: "x", title: "X", start: "2026-03-01", end: "2026-06-30" },
+  ]);
+  expect(ids(calendar, "2026-07-01")).toEqual([]);
+  expect(ids(calendar, "2027-05-01")).toEqual([]);
+});
+
+it("counts since and until in the year an occurrence starts", () => {
+  const sunday = fromRules("test", [
+    { id: "x", title: "X", on: { nth: 1, weekday: "sun", before: "01-02" }, since: 2027 },
+  ]);
+  const longOneOff = fromRules("test", [
+    { id: "y", title: "Y", from: "2025-06-01", to: "2027-06-01", since: 2026 },
+  ]);
+
+  expect(ids(sunday, "2026-12-27")).toEqual([]);
+  expect(ids(sunday, "2027-12-26")).toEqual(["x"]);
+  expect(ids(longOneOff, "2026-06-01")).toEqual([]);
 });

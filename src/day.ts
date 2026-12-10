@@ -49,6 +49,10 @@ export function weekdayOf(value: number): number {
   return (((value + 4) % 7) + 7) % 7;
 }
 
+export function yearOf(value: number): number {
+  return new Date(value * MS_PER_DAY).getUTCFullYear();
+}
+
 export function monthOf(value: number): number {
   return new Date(value * MS_PER_DAY).getUTCMonth() + 1;
 }

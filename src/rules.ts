@@ -1,6 +1,6 @@
 import type { Calendar, Entry } from "./calendar.ts";
-import { type Day, daySerial, isSupported, serial } from "./day.ts";
-import { type DateExpr, resolve } from "./expr.ts";
+import { type Day, daySerial, isSupported, serial, yearOf } from "./day.ts";
+import { type DateExpr, isAbsolute, resolve } from "./expr.ts";
 import { checkRule } from "./validate.ts";
 
 interface RuleBase<D> {
@@ -41,6 +41,9 @@ function span(rule: Rule, year: number): Span | null {
   if (start === null) {
     return null;
   }
+  if (isAbsolute(rule.to)) {
+    return [start, resolve(rule.to, year)!];
+  }
   const end = [resolve(rule.to, year), resolve(rule.to, year + 1)].find(
     (candidate) => candidate !== null && start <= candidate && candidate - start <= MAX_SPAN,
   );
@@ -50,12 +53,19 @@ function span(rule: Rule, year: number): Span | null {
 
 // A rule anchored in one year can land in the next (an interval over New Year) or in the
 // previous one (the Sunday before 2 January), so the day is looked up one year either side.
+// One-off dates resolve the same from every anchor; the map keeps each start once.
 // Occurrences reaching past 0000-01-01 or 9999-12-31 cannot be written as days and are left out.
 function spansAround(rule: Rule, today: number, year: number): Span[] {
   const spans = new Map<number, Span>();
   for (const anchor of [year - 1, year, year + 1]) {
-    const found = anchor >= FIRST_YEAR && appliesIn(rule, anchor) ? span(rule, anchor) : null;
-    if (found !== null && found[0] <= today && today <= found[1] && isSupported(found[1])) {
+    const found = anchor >= FIRST_YEAR ? span(rule, anchor) : null;
+    if (
+      found !== null &&
+      found[0] <= today &&
+      today <= found[1] &&
+      isSupported(found[1]) &&
+      appliesIn(rule, yearOf(found[0]))
+    ) {
       spans.set(found[0], found);
     }
   }

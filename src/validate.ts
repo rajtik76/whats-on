@@ -1,5 +1,5 @@
 import { serialFrom, serialOf } from "./day.ts";
-import { type Weekday, WEEKDAYS, monthDayOf } from "./expr.ts";
+import { type DateExpr, type Weekday, WEEKDAYS, isAbsolute, monthDayOf, resolve } from "./expr.ts";
 import type { Rule } from "./rules.ts";
 
 type Fields = Record<string, unknown>;
@@ -21,10 +21,15 @@ function checkFixed(rule: Fields, expr: string, field: string): void {
   }
 }
 
-function checkFullDateOrder(rule: Fields, from: unknown, to: unknown): void {
-  const start = typeof from === "string" ? serialOf(from) : null;
-  const end = typeof to === "string" ? serialOf(to) : null;
-  if (start !== null && end !== null && end < start) {
+// A one-off end needs a one-off start: a yearly start would repeat towards a single end.
+function checkOneOffEnd(rule: Fields, from: DateExpr, to: DateExpr): void {
+  if (!isAbsolute(to)) {
+    return;
+  }
+  if (!isAbsolute(from)) {
+    fail(rule, "has a one-off to, so from must be a one-off date too");
+  }
+  if (resolve(to, 0)! < resolve(from, 0)!) {
     fail(rule, "ends before it starts");
   }
 }
@@ -57,17 +62,32 @@ function checkWeekday(rule: Fields, expr: Fields, field: string): void {
   checkExpr(rule, expr[relation], `${field}.${relation}`);
 }
 
+function checkObject(rule: Fields, expr: Fields, field: string): void {
+  const kinds = ["date", "easter", "weekday"].filter((key) => key in expr);
+  if (kinds.length !== 1) {
+    fail(rule, `needs exactly one of date, easter or weekday in ${field}`);
+  }
+  if (expr.days !== undefined && !isWholeNumber(expr.days)) {
+    fail(rule, `needs a whole number in ${field}.days`);
+  }
+  if (kinds[0] === "date") {
+    checkExpr(rule, expr.date, `${field}.date`);
+  } else if (kinds[0] === "easter") {
+    if (!isWholeNumber(expr.easter)) {
+      fail(rule, `needs a whole number of days in ${field}.easter`);
+    }
+  } else {
+    checkWeekday(rule, expr, field);
+  }
+}
+
 function checkExpr(rule: Fields, expr: unknown, field: string): void {
   if (typeof expr === "string") {
     checkFixed(rule, expr, field);
   } else if (typeof expr !== "object" || expr === null) {
     fail(rule, `has no valid ${field}`);
-  } else if ("easter" in expr) {
-    if (!isWholeNumber(expr.easter)) {
-      fail(rule, `needs a whole number of days in ${field}.easter`);
-    }
   } else {
-    checkWeekday(rule, expr as Fields, field);
+    checkObject(rule, expr as Fields, field);
   }
 }
 
@@ -98,7 +118,7 @@ export function checkRule(value: unknown): asserts value is Rule {
   } else if ("from" in rule && "to" in rule) {
     checkExpr(rule, rule.from, "from");
     checkExpr(rule, rule.to, "to");
-    checkFullDateOrder(rule, rule.from, rule.to);
+    checkOneOffEnd(rule, rule.from as DateExpr, rule.to as DateExpr);
   } else {
     fail(rule, "needs either on, or from and to");
   }

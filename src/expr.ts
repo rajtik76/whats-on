@@ -6,12 +6,17 @@ export const WEEKDAYS: readonly Weekday[] = ["sun", "mon", "tue", "wed", "thu", 
 
 export const MONTH_DAY = /^(\d{2})-(\d{2})$/;
 
+type Shifted<T> = T & { days?: number };
+
 export type DateExpr =
   | string
-  | { easter: number }
-  | { nth: number; weekday: Weekday; month: number }
-  | { nth: number; weekday: Weekday; before: DateExpr }
-  | { nth: number; weekday: Weekday; after: DateExpr };
+  | Shifted<{ date: DateExpr }>
+  | Shifted<{ easter: number }>
+  | Shifted<{ nth: number; weekday: Weekday; month: number }>
+  | Shifted<{ nth: number; weekday: Weekday; before: DateExpr }>
+  | Shifted<{ nth: number; weekday: Weekday; after: DateExpr }>;
+
+type ObjectExpr = Exclude<DateExpr, string>;
 
 // Anonymous Gregorian computus (Meeus/Jones/Butcher).
 function easterSerial(year: number): number {
@@ -66,9 +71,26 @@ function nthInMonth(year: number, month: number, weekday: number, nth: number): 
   return monthOf(result) === month ? result : null;
 }
 
+export function isAbsolute(expr: DateExpr): boolean {
+  if (typeof expr === "string") {
+    return monthDayOf(expr) === null;
+  }
+
+  return "date" in expr && isAbsolute(expr.date);
+}
+
 export function resolve(expr: DateExpr, year: number): number | null {
   if (typeof expr === "string") {
     return fixed(expr, year);
+  }
+  const base = unshifted(expr, year);
+
+  return base === null ? null : base + (expr.days ?? 0);
+}
+
+function unshifted(expr: ObjectExpr, year: number): number | null {
+  if ("date" in expr) {
+    return resolve(expr.date, year);
   }
   if ("easter" in expr) {
     return easterSerial(year) + expr.easter;
