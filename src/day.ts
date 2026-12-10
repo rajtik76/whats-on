@@ -4,7 +4,8 @@ const MS_PER_DAY = 86_400_000;
 const DAY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 export function serialFrom(year: number, month: number, date: number): number | null {
-  const moment = new Date(Date.UTC(year, month - 1, date));
+  const moment = new Date(0);
+  moment.setUTCFullYear(year, month - 1, date);
   const exists =
     moment.getUTCFullYear() === year &&
     moment.getUTCMonth() === month - 1 &&
@@ -28,7 +29,18 @@ export function serial(day: string): number {
   return value;
 }
 
+const FIRST_SERIAL = serialFrom(0, 1, 1)!;
+const LAST_SERIAL = serialFrom(9999, 12, 31)!;
+
+export function isSupported(value: number): boolean {
+  return FIRST_SERIAL <= value && value <= LAST_SERIAL;
+}
+
 export function daySerial(value: number): Day {
+  if (!isSupported(value)) {
+    throw new RangeError("whats-on: days run from 0000-01-01 to 9999-12-31");
+  }
+
   return new Date(value * MS_PER_DAY).toISOString().slice(0, 10);
 }
 
