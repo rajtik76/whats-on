@@ -196,3 +196,25 @@ it("counts a numbered BYDAY within the year when a yearly rule has BYMONTHDAY bu
     ),
   ).toStrictEqual(["2026-01-01", "2026-01-05", "2027-01-04"]);
 });
+
+it("compares a timed EXDATE, RECURRENCE-ID or UNTIL with an all-day series by its day", () => {
+  const daily = (...more: string[]) =>
+    fromIcs("t", ics("DTSTART;VALUE=DATE:20261201", ...more)).between!(
+      "2026-11-30",
+      "2026-12-10",
+    ).map((entry) => entry.start);
+
+  expect(daily("RRULE:FREQ=DAILY;COUNT=4", "EXDATE:20261202T090000Z")).toStrictEqual([
+    "2026-12-01",
+    "2026-12-03",
+    "2026-12-04",
+  ]);
+  expect(
+    daily("RRULE:FREQ=DAILY;COUNT=4", "EXDATE;TZID=Europe/Prague:20261203T100000"),
+  ).toStrictEqual(["2026-12-01", "2026-12-02", "2026-12-04"]);
+  expect(daily("RRULE:FREQ=DAILY;UNTIL=20261203T090000Z")).toStrictEqual([
+    "2026-12-01",
+    "2026-12-02",
+    "2026-12-03",
+  ]);
+});
